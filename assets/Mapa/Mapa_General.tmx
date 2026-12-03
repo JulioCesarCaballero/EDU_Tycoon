@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.0" orientation="isometric" renderorder="right-down" width="500" height="500" tilewidth="64" tileheight="32" infinite="0" nextlayerid="12" nextobjectid="79">
+<map version="1.10" tiledversion="1.12.0" orientation="isometric" renderorder="right-down" width="500" height="500" tilewidth="64" tileheight="32" infinite="0" nextlayerid="12" nextobjectid="81">
  <tileset firstgid="1" source="calles/calles.tsx"/>
  <tileset firstgid="101" source="Edificio1Mini.tsx"/>
  <tileset firstgid="102" name="palapas" tilewidth="2400" tileheight="1308" tilecount="1" columns="0">
@@ -125,6 +125,9 @@
   <object id="78" name="Museo" x="13088" y="12448">
    <point/>
   </object>
+  <object id="79" name="Mac_and_cheese" x="9368" y="4760">
+   <point/>
+  </object>
  </objectgroup>
  <objectgroup id="10" name="Puntos_origen" visible="0">
   <object id="40" name="escom_hitbox" x="2484" y="3164">
@@ -164,6 +167,9 @@
    <point/>
   </object>
   <object id="64" name="Arquitectura" x="8428" y="3276">
+   <point/>
+  </object>
+  <object id="80" name="Mac_and_cheese" x="10017" y="4111">
    <point/>
   </object>
  </objectgroup>

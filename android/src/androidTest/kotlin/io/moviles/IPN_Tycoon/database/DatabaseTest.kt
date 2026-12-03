@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.moviles.IPN_Tycoon.android.database.AppDatabase
 import io.moviles.IPN_Tycoon.data.local.entities.EscuelaEntity
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,8 +22,7 @@ class DatabaseTest {
         db = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(),
             AppDatabase::class.java
-        ).allowMainThreadQueries() // Solo para pruebas
-        .build()
+        ).build()
     }
 
     @After
@@ -33,12 +31,14 @@ class DatabaseTest {
     }
 
     @Test
-    fun writeAndReadEscuela() = runBlocking {
-        val escuela = EscuelaEntity(id = 1, nombre = "ESCOM", nivel = 5, cant_alumnos = 100)
-        db.escuelaDao().insertEscuela(escuela)
+    fun guardaReputacionYProduccion() = runBlocking {
+        db.escuelaDao().guardar(
+            EscuelaEntity(slot = 1, reputacionBonus = 12, produccionJson = "cafeteria:20.0:0", logrosJson = "3|cobrador|")
+        )
 
-        val allEscuelas = db.escuelaDao().getAllEscuelas().first()
-        assertEquals("ESCOM", allEscuelas[0].nombre)
-        assertEquals(100, allEscuelas[0].cant_alumnos)
+        val recuperada = db.escuelaDao().getBySlot(1)!!
+        assertEquals(12, recuperada.reputacionBonus)
+        assertEquals("cafeteria:20.0:0", recuperada.produccionJson)
+        assertEquals("3|cobrador|", recuperada.logrosJson)
     }
 }

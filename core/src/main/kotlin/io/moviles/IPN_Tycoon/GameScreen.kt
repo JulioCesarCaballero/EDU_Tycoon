@@ -42,6 +42,8 @@ import io.moviles.IPN_Tycoon.engine.EventEngine
 import io.moviles.IPN_Tycoon.engine.EventoEfecto
 import io.moviles.IPN_Tycoon.engine.GameCycleEngine
 import io.moviles.IPN_Tycoon.engine.GameEvent
+import io.moviles.IPN_Tycoon.engine.GestorLogros
+import io.moviles.IPN_Tycoon.engine.ProgresoAusencia
 import io.moviles.IPN_Tycoon.engine.OpcionDecision
 import io.moviles.IPN_Tycoon.engine.VelocidadCiclo
 import ktx.actors.onChange
@@ -59,6 +61,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private val decisionEngine    = DecisionEngine { evento -> mostrarDecision(evento) }
     private var decisionWindow: DecisionEventWindow? = null
     private var cycleTimer        = 0f
+    private var pausadoEnMillis: Long? = null
+    private var botonLogros: TextButton? = null
+    private var tiempoRevisionLogros = 0f
 
     // ── Guardado automático (cada ciclo, al pausar y al salir) ───────
     private val autoGuardado = AutoGuardado(game.saveManager) { ok ->
@@ -548,6 +553,15 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
         prepararRenderEntries()
         setupHUD()
+        mostrarResumenAusencia()
+    }
+
+    // ── Regreso después de una ausencia ──────────────────────────────
+    private fun mostrarResumenAusencia() {
+        val resumen = ProgresoAusencia.consumirResumen() ?: return
+        ResumenAusenciaWindow(resumen) {
+            if (BuildingIncomeManager.recolectarTodo() > 0L) AudioManager.reproducirSonidoDinero()
+        }.show(stage)
     }
 
     /**
@@ -763,6 +777,60 @@ class GameScreen(game: Main) : BaseScreen(game) {
             }).right().pad(10f).size(80f)
         }
         stage.addActor(hudTable)
+        setupBotonLogros()
+    }
+
+    // ── Logros ────────────────────────────────────────────────────────
+    private fun setupBotonLogros() {
+        val boton = TextButton("Logros", Scene2DSkin.defaultSkin).apply {
+            onChange {
+                LogrosWindow(stage.height * 0.65f) {
+                    AudioManager.reproducirSonidoDinero()
+                    actualizarBotonLogros()
+                    autoGuardado.guardarAhora()
+                }.show(stage)
+            }
+        }
+        botonLogros = boton
+        stage.addActor(Table().apply {
+            setFillParent(true)
+            bottom().right()
+            add(boton).width(150f).height(44f).pad(12f)
+        })
+        actualizarBotonLogros()
+    }
+
+    private fun actualizarBotonLogros() {
+        val pendientes = GestorLogros.porReclamar()
+        botonLogros?.setText(if (pendientes > 0) "Logros ($pendientes)" else "Logros")
+        botonLogros?.color = if (pendientes > 0) Color.GOLD else Color.WHITE
+    }
+
+    /** Revisa los logros dos veces por segundo y avisa cuando se cumple uno. */
+    private fun revisarLogros(delta: Float) {
+        tiempoRevisionLogros += delta
+        if (tiempoRevisionLogros < 0.5f) return
+        tiempoRevisionLogros = 0f
+
+        val nuevos = GestorLogros.revisar()
+        if (nuevos.isEmpty()) return
+        actualizarBotonLogros()
+        showLogroToast(
+            if (nuevos.size == 1) "¡Logro: ${nuevos.first().titulo}!" else "¡${nuevos.size} logros nuevos!"
+        )
+    }
+
+    private fun showLogroToast(titulo: String) {
+        val toast = toastTable ?: return
+        toastLine1?.setText(titulo)
+        toastLine2?.setText("Toca el botón Logros para cobrar tu premio")
+        toast.clearActions()
+        toast.color.a = 0f
+        toast.invalidateHierarchy(); toast.pack()
+        toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.08f)
+        toast.addAction(Actions.sequence(
+            Actions.fadeIn(0.25f), Actions.delay(3.5f), Actions.fadeOut(0.4f)
+        ))
     }
 
     // ── Render ────────────────────────────────────────────────────────
@@ -774,6 +842,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
             renderizarMundo(delta)
             actualizarCicloDeJuego(delta)
             actualizarIndicadoresHUD()
+            revisarLogros(delta)
         }
 
         stage.act(delta)
@@ -996,7 +1065,21 @@ class GameScreen(game: Main) : BaseScreen(game) {
     /** La app pasa a segundo plano (botón Home, llamada, cambiar de app). */
     override fun pause() {
         super.pause()
-        if (modoCarga) autoGuardado.guardarAhora()
+        if (modoCarga) {
+            pausadoEnMillis = System.currentTimeMillis()
+            autoGuardado.guardarAhora()
+        }
+    }
+
+    /** La app vuelve al frente sin haberse cerrado. */
+    override fun resume() {
+        super.resume()
+        val desde = pausadoEnMillis ?: return
+        pausadoEnMillis = null
+        if (modoCarga) {
+            ProgresoAusencia.aplicar(desde, System.currentTimeMillis())
+            mostrarResumenAusencia()
+        }
     }
 
     /** Se sale de la partida (menú principal o botón Atrás). */

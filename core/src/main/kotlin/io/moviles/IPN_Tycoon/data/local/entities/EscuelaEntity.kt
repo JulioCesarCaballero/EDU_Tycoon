@@ -18,5 +18,8 @@ data class EscuelaEntity(
     val edificiosJson: String  = "",
     val ciclosJugados: Int     = 0,
     val alumnosTotales: Int    = 0,
-    val fechaGuardado: Long    = System.currentTimeMillis()
+    val fechaGuardado: Long    = System.currentTimeMillis(),
+    val reputacionBonus: Int   = 0,
+    val produccionJson: String = "",  // "escom_hitbox:12.5:0,..." (ver BuildingIncomeManager)
+    val logrosJson: String     = ""    // ver GestorLogros.exportar()
 )

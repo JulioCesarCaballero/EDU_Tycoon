@@ -12,8 +12,11 @@ object DatabaseProvider {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "ipn_tycoon_db"
-            ).fallbackToDestructiveMigration()
-            .build()
+            )
+                .addMigrations(MIGRACION_4_5, MIGRACION_5_6)
+                // Solo las versiones previas a la publicación se recrean desde cero
+                .fallbackToDestructiveMigrationFrom(1, 2, 3)
+                .build()
             db = instance
             instance
         }

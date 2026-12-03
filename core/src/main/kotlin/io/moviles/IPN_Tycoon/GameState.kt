@@ -59,5 +59,7 @@ object GameState {
         alumnosTotales = 0
         reputacionBonus = 0
         io.moviles.IPN_Tycoon.engine.BuildingIncomeManager.reiniciar()
+        io.moviles.IPN_Tycoon.engine.ProgresoAusencia.descartar()
+        io.moviles.IPN_Tycoon.engine.GestorLogros.reiniciar()
     }
 }

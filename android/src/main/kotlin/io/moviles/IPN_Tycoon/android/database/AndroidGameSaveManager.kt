@@ -7,6 +7,9 @@ import io.moviles.IPN_Tycoon.GameState
 import io.moviles.IPN_Tycoon.PropiedadRepository
 import io.moviles.IPN_Tycoon.data.local.entities.EscuelaEntity
 import io.moviles.IPN_Tycoon.data.repositories.EscuelaRepository
+import io.moviles.IPN_Tycoon.engine.BuildingIncomeManager
+import io.moviles.IPN_Tycoon.engine.GestorLogros
+import io.moviles.IPN_Tycoon.engine.ProgresoAusencia
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,18 +22,22 @@ class AndroidGameSaveManager(
 
     // ── Guardar ───────────────────────────────────────────────────────
     override fun guardar(slot: Int, onDone: (Boolean) -> Unit) {
+        // La foto del estado se toma en el hilo del juego, antes de pasar a IO
+        val entity = EscuelaEntity(
+            slot            = slot,
+            nombreJugador   = GameState.nombreJugador,
+            nombreEscuela   = GameState.nombreEscuela,
+            dinero          = GameState.dinero,
+            edificiosJson   = serializarEdificios(),
+            ciclosJugados   = GameState.ciclosJugados,
+            alumnosTotales  = calcularAlumnos(),
+            fechaGuardado   = System.currentTimeMillis(),
+            reputacionBonus = GameState.reputacionBonus,
+            produccionJson  = BuildingIncomeManager.exportarProduccion(),
+            logrosJson      = GestorLogros.exportar()
+        )
         scope.launch {
             try {
-                val entity = EscuelaEntity(
-                    slot           = slot,
-                    nombreJugador  = GameState.nombreJugador,
-                    nombreEscuela  = GameState.nombreEscuela,
-                    dinero         = GameState.dinero,
-                    edificiosJson  = serializarEdificios(),
-                    ciclosJugados  = GameState.ciclosJugados,
-                    alumnosTotales = calcularAlumnos(),
-                    fechaGuardado  = System.currentTimeMillis()
-                )
                 repository.guardar(entity)
                 GameState.saveId     = slot
                 GameState.slotActual = slot
@@ -57,16 +64,11 @@ class AndroidGameSaveManager(
             try {
                 val entity = repository.getBySlot(slot)
                 if (entity != null) {
-                    GameState.saveId         = entity.slot
-                    GameState.slotActual     = entity.slot
-                    GameState.dinero         = entity.dinero
-                    GameState.ciclosJugados  = entity.ciclosJugados
-                    GameState.nombreJugador  = entity.nombreJugador
-                    GameState.nombreEscuela  = entity.nombreEscuela
-                    GameState.alumnosTotales = entity.alumnosTotales
-                    GameState.reputacionBonus = 0  // aún no se guarda en Room
-                    deserializarEdificios(entity.edificiosJson)
-                    Gdx.app.postRunnable { onDone(true) }
+                    // El estado del juego solo se modifica desde su propio hilo
+                    Gdx.app.postRunnable {
+                        aplicar(entity)
+                        onDone(true)
+                    }
                 } else {
                     Gdx.app.postRunnable { onDone(false) }
                 }
@@ -85,6 +87,23 @@ class AndroidGameSaveManager(
     }
 
     // ── Helpers ───────────────────────────────────────────────────────
+    private fun aplicar(entity: EscuelaEntity) {
+        GameState.saveId          = entity.slot
+        GameState.slotActual      = entity.slot
+        GameState.dinero          = entity.dinero
+        GameState.ciclosJugados   = entity.ciclosJugados
+        GameState.nombreJugador   = entity.nombreJugador
+        GameState.nombreEscuela   = entity.nombreEscuela
+        GameState.alumnosTotales  = entity.alumnosTotales
+        GameState.reputacionBonus = entity.reputacionBonus
+        deserializarEdificios(entity.edificiosJson)
+        GestorLogros.restaurar(entity.logrosJson)
+        // Reemplaza los temporizadores de la partida anterior y suma el tiempo fuera
+        BuildingIncomeManager.restaurarProduccion(entity.produccionJson)
+        ProgresoAusencia.descartar()
+        ProgresoAusencia.aplicar(entity.fechaGuardado, System.currentTimeMillis())
+    }
+
     private fun serializarEdificios(): String =
         PropiedadRepository.propiedades.values
             .filter { it.comprada }

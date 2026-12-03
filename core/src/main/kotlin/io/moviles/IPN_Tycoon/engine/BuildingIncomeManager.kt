@@ -58,6 +58,46 @@ object BuildingIncomeManager {
     }
 
     /**
+     * Convierte el avance de producción de los edificios comprados a texto para guardarlo.
+     * Formato: "id:segundosAcumulados:listo" separado por comas; listo es 1 o 0.
+     */
+    fun exportarProduccion(): String =
+        PropiedadRepository.propiedades.values
+            .filter { it.comprada }
+            .joinToString(",") { propiedad ->
+                val estado = obtenerEstado(propiedad.id)
+                "${propiedad.id}:${estado.tiempoAcumulado}:${if (estado.listoParaRecolectar) 1 else 0}"
+            }
+
+    /**
+     * Sustituye todo el avance actual por el guardado en [texto].
+     * Debe llamarse después de restaurar qué edificios están comprados y su nivel.
+     * Las entradas inválidas o de edificios no comprados se ignoran.
+     */
+    fun restaurarProduccion(texto: String) {
+        reiniciar()
+        if (texto.isBlank()) return
+
+        texto.split(",").forEach { entrada ->
+            val partes = entrada.split(":")
+            if (partes.size != 3) return@forEach
+            val propiedad = PropiedadRepository.getPropiedad(partes[0]) ?: return@forEach
+            val tiempo = partes[1].toFloatOrNull()?.takeIf { it.isFinite() } ?: return@forEach
+            if (!propiedad.comprada || propiedad.nivel <= 0) return@forEach
+
+            val duracion = propiedad.tiempoCicloSegundos.coerceAtLeast(1f)
+            val estado = obtenerEstado(propiedad.id)
+            if (partes[2] == "1") {
+                estado.tiempoAcumulado = duracion
+                estado.gananciasListas = calcularIngresoPorCiclo(propiedad)
+                estado.listoParaRecolectar = true
+            } else {
+                estado.tiempoAcumulado = tiempo.coerceIn(0f, duracion)
+            }
+        }
+    }
+
+    /**
      * Actualiza el temporizador de los edificios comprados.
      * @param delta Segundos transcurridos desde el último frame.
      * @return Lista de IDs de edificios que acaban de completar su ciclo en esta llamada.
@@ -102,6 +142,11 @@ object BuildingIncomeManager {
         return estados[propiedadId]?.gananciasListas ?: 0L
     }
 
+    /** Suma de todas las ganancias listas que aún no se cobran. */
+    fun totalPorCobrar(): Long = estados.values
+        .filter { it.listoParaRecolectar }
+        .sumOf { it.gananciasListas }
+
     /**
      * Retorna el progreso del ciclo actual en un rango de 0.0f a 1.0f.
      */
@@ -135,6 +180,7 @@ object BuildingIncomeManager {
 
         val monto = estado.gananciasListas
         GameState.acreditar(monto)
+        GestorLogros.registrarCobro()
         estado.gananciasListas = 0L
         estado.listoParaRecolectar = false
         estado.tiempoAcumulado = 0f
