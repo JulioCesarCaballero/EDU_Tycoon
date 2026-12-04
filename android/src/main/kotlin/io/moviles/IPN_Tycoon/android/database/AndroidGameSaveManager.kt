@@ -7,6 +7,7 @@ import io.moviles.IPN_Tycoon.GameState
 import io.moviles.IPN_Tycoon.PropiedadRepository
 import io.moviles.IPN_Tycoon.data.local.entities.EscuelaEntity
 import io.moviles.IPN_Tycoon.data.repositories.EscuelaRepository
+import io.moviles.IPN_Tycoon.engine.GestorCuadrillas
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,6 +20,8 @@ class AndroidGameSaveManager(
 
     // ── Guardar ───────────────────────────────────────────────────────
     override fun guardar(slot: Int, onDone: (Boolean) -> Unit) {
+        // Las obras cambian en cada cuadro: su foto se toma en el hilo del juego
+        val obras = GestorCuadrillas.exportar()
         scope.launch {
             try {
                 val entity = EscuelaEntity(
@@ -29,7 +32,8 @@ class AndroidGameSaveManager(
                     edificiosJson  = serializarEdificios(),
                     ciclosJugados  = GameState.ciclosJugados,
                     alumnosTotales = calcularAlumnos(),
-                    fechaGuardado  = System.currentTimeMillis()
+                    fechaGuardado  = System.currentTimeMillis(),
+                    obrasJson      = obras
                 )
                 repository.guardar(entity)
                 GameState.saveId     = slot
@@ -67,6 +71,9 @@ class AndroidGameSaveManager(
                     GameState.reputacionBonus = 0  // aún no se guarda en Room
                     io.moviles.IPN_Tycoon.engine.CoinHistoryManager.reiniciar(entity.dinero)
                     deserializarEdificios(entity.edificiosJson)
+                    // Las cuadrillas siguieron trabajando mientras la partida estuvo cerrada
+                    GestorCuadrillas.restaurar(entity.obrasJson)
+                    GestorCuadrillas.avanzar((System.currentTimeMillis() - entity.fechaGuardado) / 1000f)
                     Gdx.app.postRunnable { onDone(true) }
                 } else {
                     Gdx.app.postRunnable { onDone(false) }

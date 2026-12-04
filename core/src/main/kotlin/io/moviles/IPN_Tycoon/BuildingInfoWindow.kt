@@ -6,8 +6,11 @@ import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.kotcrab.vis.ui.widget.VisWindow
 import io.moviles.IPN_Tycoon.engine.BuildingIncomeManager
+import io.moviles.IPN_Tycoon.engine.GestorCuadrillas
 import io.moviles.IPN_Tycoon.engine.ReglaDeCompra
 import io.moviles.IPN_Tycoon.engine.ResultadoCompra
+import io.moviles.IPN_Tycoon.engine.ResultadoEncargo
+import io.moviles.IPN_Tycoon.engine.TiemposDeObra
 import ktx.actors.onChange
 import ktx.scene2d.*
 
@@ -19,9 +22,11 @@ class BuildingInfoWindow(
     private lateinit var saldoLabel: Label
     private lateinit var estadoLabel: Label
     private lateinit var botonAccion: TextButton
+    private lateinit var obraLabel: Label
 
     /** Último saldo mostrado. Si el dinero cambia con la ventana abierta (fin de ciclo o evento), se recalcula. */
     private var saldoMostrado = Long.MIN_VALUE
+    private var libresMostradas = -1
 
     init {
         addCloseButton()
@@ -112,6 +117,13 @@ class BuildingInfoWindow(
             }.cell(padBottom = 4f)
             row()
 
+            // ── Tiempo de obra y cuadrillas ───────────────────────────
+            label("") {
+                color = Color.LIGHT_GRAY
+                obraLabel = this
+            }
+            row()
+
             // ── Botón acción ──────────────────────────────────────────
             textButton("") {
                 botonAccion = this
@@ -126,7 +138,7 @@ class BuildingInfoWindow(
 
     override fun act(delta: Float) {
         super.act(delta)
-        if (GameState.dinero != saldoMostrado) actualizarEstado()
+        if (GameState.dinero != saldoMostrado || GestorCuadrillas.libres != libresMostradas) actualizarEstado()
     }
 
     fun show(stage: Stage) { stage.addActor(this) }
@@ -135,6 +147,15 @@ class BuildingInfoWindow(
     private fun actualizarEstado() {
         saldoMostrado = GameState.dinero
         saldoLabel.setText("Tu saldo: \$${fmt(saldoMostrado)}")
+        libresMostradas = GestorCuadrillas.libres
+        obraLabel.setText(
+            if (ReglaDeCompra.costoSiguiente(data) == null) ""
+            else {
+                val nivel = if (data.comprada) data.nivel + 1 else 1
+                "Tiempo de obra: ${TiemposDeObra.texto(TiemposDeObra.segundos(data, nivel))}" +
+                    "\nCuadrillas libres: $libresMostradas de ${GestorCuadrillas.cuadrillas}"
+            }
+        )
 
         when (val resultado = ReglaDeCompra.evaluar(saldoMostrado, ReglaDeCompra.costoSiguiente(data))) {
             is ResultadoCompra.Permitida -> {
@@ -143,6 +164,11 @@ class BuildingInfoWindow(
                 botonAccion.setText(textoAccion(resultado.costo))
                 botonAccion.isDisabled = false
                 botonAccion.color = Color.WHITE
+                if (libresMostradas == 0 && GestorCuadrillas.cola.size >= GestorCuadrillas.MAXIMO_EN_COLA) {
+                    botonAccion.setText("COLA LLENA")
+                    botonAccion.isDisabled = true
+                    botonAccion.color = Color.GRAY
+                }
             }
             is ResultadoCompra.SaldoInsuficiente -> {
                 estadoLabel.setText("Te faltan \$${fmt(resultado.faltante)}")
@@ -161,8 +187,8 @@ class BuildingInfoWindow(
     }
 
     private fun intentarCompra() {
-        when (ReglaDeCompra.comprar(data)) {
-            is ResultadoCompra.Permitida -> {
+        when (GestorCuadrillas.encargar(data)) {
+            is ResultadoEncargo.Iniciado, is ResultadoEncargo.EnCola -> {
                 onBuildingChanged()
                 remove()
             }
@@ -171,9 +197,11 @@ class BuildingInfoWindow(
         }
     }
 
-    private fun textoAccion(costo: Long) =
-        if (!data.comprada) "COMPRAR  \$${fmt(costo)}"
-        else "MEJORAR LVL ${data.nivel + 1}  \$${fmt(costo)}"
+    private fun textoAccion(costo: Long): String {
+        val accion = if (!data.comprada) "COMPRAR" else "MEJORAR LVL ${data.nivel + 1}"
+        val turno = if (GestorCuadrillas.libres == 0) " (EN COLA)" else ""
+        return "$accion$turno  \$${fmt(costo)}"
+    }
 
     private fun fmt(v: Long) = when {
         v >= 1_000_000L -> "${"%.2f".format(v / 1_000_000.0)}M"
