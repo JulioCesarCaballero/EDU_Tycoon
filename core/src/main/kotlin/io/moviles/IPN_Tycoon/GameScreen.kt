@@ -19,6 +19,7 @@ import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.graphics.Pixmap
+import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.scenes.scene2d.InputEvent
@@ -51,6 +52,8 @@ import io.moviles.IPN_Tycoon.engine.GestorObras
 import io.moviles.IPN_Tycoon.engine.VistaMapa
 import io.moviles.IPN_Tycoon.engine.OpcionDecision
 import io.moviles.IPN_Tycoon.engine.VelocidadCiclo
+import io.moviles.IPN_Tycoon.engine.CicloDiaNoche
+import io.moviles.IPN_Tycoon.engine.RegistroDia
 import ktx.actors.onChange
 import ktx.app.clearScreen
 import ktx.assets.toInternalFile
@@ -255,6 +258,43 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private var eventTituloLabel:   Label? = null
     private var eventEfectoLabel:   Label? = null
     private var eventTable:         Table? = null
+
+    // ── Ciclo día/noche ───────────────────────────────────────────────
+    private val cicloDiaNoche = CicloDiaNoche(ciclosPorDia = 4)
+    private val registroDia   = RegistroDia()
+    private var relojLabel:   Label? = null
+    private var lucesButton:  TextButton? = null
+    private var pixelBlancoTex: Texture? = null
+    private var brilloTex:      Texture? = null
+    private val colorNoche = Color(0.04f, 0.06f, 0.22f, 1f)
+    private val colorRelojNoche = Color(0.7f, 0.8f, 1f, 1f)
+
+    /** Estrellas en posiciones relativas de la pantalla (x, y en 0..1) y fase de parpadeo. */
+    private val estrellas: List<Triple<Float, Float, Float>> = kotlin.random.Random(7).let { rnd ->
+        List(160) { Triple(rnd.nextFloat(), rnd.nextFloat(), rnd.nextFloat() * 6.28f) }
+    }
+    private var tiempoCielo = 0f
+
+    /** Nube del cielo: textura, altura (0..1 de la pantalla), inicio, velocidad y tamaño. */
+    private class NubeCielo(val archivo: String, val y: Float, val x0: Float, val velocidad: Float, val escala: Float)
+    private val nubesCielo = listOf(
+        NubeCielo("nube_3.png", 0.86f, 0.05f, 0.010f, 1.10f),
+        NubeCielo("nube_1.png", 0.70f, 0.55f, 0.014f, 0.90f),
+        NubeCielo("nube_2.png", 0.55f, 0.25f, 0.018f, 0.70f),
+        NubeCielo("nube_1.png", 0.38f, 0.90f, 0.012f, 1.00f),
+        NubeCielo("nube_3.png", 0.20f, 0.40f, 0.009f, 1.20f),
+        NubeCielo("nube_2.png", 0.08f, 0.75f, 0.016f, 0.80f)
+    )
+    private val cieloTexturas = mutableMapOf<String, Texture>()
+    private val colorNube = Color()
+    private val ARCHIVOS_ESTRELLA = listOf("estrella_1.png", "estrella_2.png", "estrella_3.png", "estrella_3.png")
+
+    private fun texturaCielo(archivo: String): Texture =
+        cieloTexturas.getOrPut(archivo) {
+            Texture("Cielo/$archivo".toInternalFile()).apply {
+                setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+            }
+        }
 
     // ── Estado ────────────────────────────────────────────────────────
     var modoCarga: Boolean = false
@@ -490,6 +530,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
         // stage.clear() ya quitó la ventana; una decisión sin responder se descarta
         decisionWindow = null
         decisionEngine.reset()
+        cicloDiaNoche.reiniciar()
+        registroDia.reiniciar()
 
         // Una obra que se quedó a medias aparece terminada
         terminarObras()
@@ -902,6 +944,25 @@ class GameScreen(game: Main) : BaseScreen(game) {
             bottom().left()
             add(obrasBoton).width(150f).height(44f).pad(12f)
         })
+
+        // ── Reloj del día y botón de luces nocturnas ──
+        relojLabel = Label("Día 1 · 06:00", Label.LabelStyle(font, Color.WHITE))
+        lucesButton = TextButton("Encender luces", skin).apply {
+            color = Color.GOLD
+            isVisible = false
+            onChange { intentarEncenderLuces() }
+        }
+        val relojTable = Table().apply {
+            setFillParent(true)
+            top().left()
+            add(Table().apply {
+                background = whiteDrawable
+                pad(6f, 10f, 6f, 10f)
+                add(relojLabel).padRight(10f)
+                add(lucesButton).height(32f)
+            }).padTop(70f).padLeft(10f)
+        }
+        stage.addActor(relojTable)
     }
 
     // ── Render ────────────────────────────────────────────────────────
@@ -911,6 +972,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
         if (modoCarga) {
             actualizarCamara()      // También llama updateScreenRect()
             renderizarMundo(delta)
+            dibujarNoche()
             actualizarCicloDeJuego(delta)
             actualizarIndicadoresHUD()
         }
@@ -933,6 +995,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private fun renderizarMundo(delta: Float) {
         val r = renderer ?: return
         val zoom = camera.zoom
+        dibujarCielo(r.batch, delta)
         val lejano = mapaLejano
         if (zoom > VistaMapa.ZOOM_NORMAL && lejano != null) {
             r.batch.begin()
@@ -1093,6 +1156,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
             cycleEngine.advanceCycle()
             hudDirty = true   // El ciclo avanza semestre y eventos → invalidar caché HUD
             autoGuardado.alTerminarCiclo()
+            if (cicloDiaNoche.esAmanecer(GameState.ciclosJugados)) mostrarResumenDelDia()
         }
 
         // Actualizar ciclos independientes por edificio respetando la velocidad seleccionada (1x / 2x / PAUSA)
@@ -1102,7 +1166,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
             sincronizarObras()
             GestorObras.actualizar(delta * cycleTimeController.velocidadActual.multiplicador)
                 .forEach { obraRenderer.liberar(it) }
-            val completados = BuildingIncomeManager.actualizar(delta * cycleTimeController.velocidadActual.multiplicador)
+            val completados = BuildingIncomeManager.actualizar(
+                delta * cycleTimeController.velocidadActual.multiplicador * multiplicadorNoche()
+            )
             if (completados.isNotEmpty()) {
                 hudDirty = true
             }
@@ -1162,6 +1228,190 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 VelocidadCiclo.NORMAL -> Color.CYAN
             }
         }
+
+        // Reloj del día y botón de luces
+        val hora   = horaActual()
+        val noche  = cicloDiaNoche.esNoche(hora)
+        val luces  = cicloDiaNoche.lucesEncendidas(GameState.ciclosJugados)
+        val dia    = cicloDiaNoche.dia(GameState.ciclosJugados)
+        val estado = when {
+            !noche -> ""
+            luces  -> "  ·  Noche (luces encendidas)"
+            else   -> "  ·  Noche: ingresos -50%"
+        }
+        relojLabel?.setText("Día $dia  ·  ${cicloDiaNoche.textoHora(hora)}$estado")
+        relojLabel?.color = if (noche) colorRelojNoche else Color.WHITE
+        lucesButton?.let { btn ->
+            btn.isVisible = noche && !luces
+            val texto = "Encender luces \$${formatMoney(costoLucesActual())}"
+            if (btn.text.toString() != texto) btn.setText(texto)
+        }
+        registroDia.observar(GameState.dinero, lastReputation, dia)
+    }
+
+    // ── Ciclo día/noche ───────────────────────────────────────────────
+    private fun horaActual(): Float =
+        cicloDiaNoche.hora(GameState.ciclosJugados, cycleTimeController.progreso())
+
+    private fun multiplicadorNoche(): Float =
+        cicloDiaNoche.multiplicadorProduccion(GameState.ciclosJugados, cycleTimeController.progreso())
+
+    private fun edificiosComprados(): Int =
+        PropiedadRepository.propiedades.values.count { it.comprada }
+
+    private fun costoLucesActual(): Long = cicloDiaNoche.costoLuces(edificiosComprados())
+
+    private fun intentarEncenderLuces() {
+        val costo = costoLucesActual()
+        val ok = cicloDiaNoche.encenderLuces(
+            GameState.ciclosJugados, cycleTimeController.progreso(), edificiosComprados()
+        )
+        if (ok) {
+            hudDirty = true
+            mostrarAvisoNoche("Luces encendidas", "-\$${formatMoney(costo)}  —  Los edificios producen al 100% esta noche.", Color.GOLD)
+        } else {
+            mostrarAvisoNoche("No alcanza el dinero", "Encender las luces cuesta \$${formatMoney(costo)}.", Color.RED)
+        }
+    }
+
+    private fun mostrarResumenDelDia() {
+        if (!registroDia.iniciado) return
+        val resumen = registroDia.cerrar(GameState.dinero, lastReputation)
+        ResumenDiaWindow(resumen).show(stage)
+        registroDia.iniciar(cicloDiaNoche.dia(GameState.ciclosJugados), GameState.dinero, lastReputation)
+    }
+
+    private fun pixelBlanco(): Texture = pixelBlancoTex ?: run {
+        val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
+        pixmap.setColor(Color.WHITE)
+        pixmap.fill()
+        Texture(pixmap).also { pixmap.dispose(); pixelBlancoTex = it }
+    }
+
+    /** Degradado radial blanco para el brillo cálido de las ventanas. */
+    private fun brillo(): Texture = brilloTex ?: run {
+        val n = 128
+        val pixmap = Pixmap(n, n, Pixmap.Format.RGBA8888)
+        pixmap.blending = Pixmap.Blending.None
+        for (py in 0 until n) for (px in 0 until n) {
+            val dx = (px - n / 2f) / (n / 2f)
+            val dy = (py - n / 2f) / (n / 2f)
+            val a = (1f - (dx * dx + dy * dy)).coerceIn(0f, 1f)
+            pixmap.setColor(1f, 1f, 1f, a * a)
+            pixmap.drawPixel(px, py)
+        }
+        Texture(pixmap).also {
+            it.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+            pixmap.dispose()
+            brilloTex = it
+        }
+    }
+
+    /**
+     * Fondo fuera del mapa: cambia de color con la hora y de noche aparecen estrellas.
+     * Así el ciclo se nota aunque la cámara esté lejos.
+     */
+    private fun dibujarCielo(batch: com.badlogic.gdx.graphics.g2d.Batch, delta: Float) {
+        tiempoCielo += delta
+        val hora = horaActual()
+        val cielo = cicloDiaNoche.colorCielo(hora)
+        batch.begin()
+        batch.setColor(cielo.r, cielo.g, cielo.b, 1f)
+        batch.draw(pixelBlanco(), screenRect.x, screenRect.y, screenRect.width, screenRect.height)
+
+        // Estrellas (sprites en assets/Cielo): tamaño constante en pantalla
+        val brillo = cicloDiaNoche.brilloEstrellas(hora)
+        if (brillo > 0.05f) {
+            estrellas.forEachIndexed { i, (sx, sy, fase) ->
+                val tex = texturaCielo(ARCHIVOS_ESTRELLA[i % ARCHIVOS_ESTRELLA.size])
+                val tam = tex.width * 2.5f * camera.zoom
+                val parpadeo = 0.55f + 0.45f * MathUtils.sin(tiempoCielo * 2f + fase)
+                batch.setColor(1f, 1f, 1f, brillo * parpadeo)
+                batch.draw(
+                    tex,
+                    screenRect.x + sx * screenRect.width - tam / 2f,
+                    screenRect.y + sy * screenRect.height - tam / 2f,
+                    tam, tam
+                )
+            }
+        }
+
+        // Nubes que cruzan despacio; toman el color del cielo y se oscurecen de noche
+        val noche = brillo
+        colorNube.set(
+            (0.6f + 0.4f * cielo.r) * (1f - 0.55f * noche),
+            (0.6f + 0.4f * cielo.g) * (1f - 0.55f * noche),
+            (0.6f + 0.4f * cielo.b) * (1f - 0.45f * noche),
+            0.95f - 0.25f * noche
+        )
+        batch.color = colorNube
+        for (nube in nubesCielo) {
+            val tex = texturaCielo(nube.archivo)
+            val w = screenRect.width * 0.22f * nube.escala
+            val h = w * tex.height / tex.width
+            val fx = ((nube.x0 + tiempoCielo * nube.velocidad) % 1.4f) - 0.2f
+            batch.draw(
+                tex,
+                screenRect.x + fx * screenRect.width - w / 2f,
+                screenRect.y + nube.y * screenRect.height - h / 2f,
+                w, h
+            )
+        }
+        batch.color = Color.WHITE
+        batch.end()
+    }
+
+    /** Oscurece el mapa de noche y enciende un brillo cálido en los edificios comprados. */
+    private fun dibujarNoche() {
+        val r = renderer ?: return
+        val hora = horaActual()
+        val oscuridad = cicloDiaNoche.oscuridad(hora)
+        val calido    = cicloDiaNoche.tinteCalido(hora)
+        if (oscuridad <= 0.01f && calido <= 0.01f) return
+        val luces = cicloDiaNoche.lucesEncendidas(GameState.ciclosJugados)
+        val batch = r.batch
+
+        batch.begin()
+        batch.setColor(colorNoche.r, colorNoche.g, colorNoche.b, if (luces) oscuridad * 0.6f else oscuridad)
+        batch.draw(pixelBlanco(), screenRect.x, screenRect.y, screenRect.width, screenRect.height)
+
+        // Tinte naranja del atardecer y del amanecer
+        if (calido > 0.01f) {
+            batch.setColor(1f, 0.55f, 0.25f, calido)
+            batch.draw(pixelBlanco(), screenRect.x, screenRect.y, screenRect.width, screenRect.height)
+        }
+
+        // Brillo aditivo: más fuerte con las luces encendidas
+        val intensidad = (oscuridad / CicloDiaNoche.OSCURIDAD_MAX) * (if (luces) 0.55f else 0.22f)
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        batch.setColor(1f, 0.78f, 0.38f, intensidad)
+        for (entry in renderEntries) {
+            val p = entry.propiedad
+            if (!p.comprada) continue
+            val w = p.renderW * 0.8f
+            val h = p.renderH * 0.6f
+            val y = entry.bWorldY + p.renderH * 0.15f
+            if (!isVisible(entry.bWorldX, y + h / 2f, w, h)) continue
+            batch.draw(brillo(), entry.bWorldX - w / 2f, y, w, h)
+        }
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        batch.color = Color.WHITE
+        batch.end()
+    }
+
+    private fun mostrarAvisoNoche(titulo: String, texto: String, color: Color) {
+        val toast = eventTable ?: return
+        eventTituloLabel?.setText(titulo)
+        eventTituloLabel?.setColor(color)
+        eventEfectoLabel?.setText(texto)
+        eventEfectoLabel?.setColor(Color.WHITE)
+        toast.clearActions()
+        toast.color.a = 0f
+        toast.invalidateHierarchy(); toast.pack()
+        toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.22f)
+        toast.addAction(Actions.sequence(
+            Actions.fadeIn(0.25f), Actions.delay(3f), Actions.fadeOut(0.4f)
+        ))
     }
 
     // ── Ciclo de vida: guardar al pausar la app o salir de la partida ─
@@ -1207,6 +1457,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
     override fun dispose() {
         super.dispose()
+        pixelBlancoTex?.dispose()
+        brilloTex?.dispose()
+        cieloTexturas.values.forEach { it.dispose() }
+        cieloTexturas.clear()
         backgroundTexture.dispose()
         menuIconTexture.dispose()
         highlightTexture.dispose()
