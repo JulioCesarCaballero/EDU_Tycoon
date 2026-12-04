@@ -7,6 +7,7 @@ import io.moviles.IPN_Tycoon.GameState
 import io.moviles.IPN_Tycoon.PropiedadRepository
 import io.moviles.IPN_Tycoon.data.local.entities.EscuelaEntity
 import io.moviles.IPN_Tycoon.data.repositories.EscuelaRepository
+import io.moviles.IPN_Tycoon.engine.GestorCuadrillas
 import io.moviles.IPN_Tycoon.rival.MercadoAlumnos
 import io.moviles.IPN_Tycoon.rival.RivalState
 import kotlinx.coroutines.CoroutineScope
@@ -103,7 +104,9 @@ class AndroidGameSaveManager(
         alumnosTotales = MercadoAlumnos.alumnosJugador(),
         fechaGuardado  = System.currentTimeMillis(),
         rivalJson      = RivalState.serializar(),
-        reputacionBonus = GameState.reputacionBonus
+        reputacionBonus = GameState.reputacionBonus,
+        // Las obras cambian en cada cuadro: su foto se toma en el hilo del juego
+        obrasJson      = GestorCuadrillas.exportar()
     )
 
     private fun aplicarPartida(entity: EscuelaEntity) {
@@ -118,6 +121,9 @@ class AndroidGameSaveManager(
             .coerceIn(GameState.REPUTACION_BONUS_MIN, GameState.REPUTACION_BONUS_MAX)
         deserializarEdificios(entity.edificiosJson)
         RivalState.deserializar(entity.rivalJson)
+        // Las cuadrillas siguieron trabajando mientras la partida estuvo cerrada
+        GestorCuadrillas.restaurar(entity.obrasJson)
+        GestorCuadrillas.avanzar((System.currentTimeMillis() - entity.fechaGuardado) / 1000f)
     }
 
     private fun serializarEdificios(): String =
