@@ -18,6 +18,8 @@ import io.moviles.IPN_Tycoon.rival.MercadoAlumnos
  */
 object BuildingIncomeManager {
 
+    const val INGRESO_POR_ALUMNO: Long = MercadoAlumnos.INGRESO_POR_ALUMNO
+
     data class EstadoEdificio(
         val propiedadId: String,
         var tiempoAcumulado: Float = 0f,
