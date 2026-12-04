@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.OrthographicCamera
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.TextureRegion
+import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.input.GestureDetector
 import com.badlogic.gdx.input.GestureDetector.GestureAdapter
 import com.badlogic.gdx.maps.objects.PointMapObject
@@ -38,6 +39,14 @@ import io.moviles.IPN_Tycoon.engine.DecisionEngine
 import io.moviles.IPN_Tycoon.engine.DecisionEvent
 import io.moviles.IPN_Tycoon.engine.EconomyEngine
 import io.moviles.IPN_Tycoon.engine.EstudiantesEngine
+import io.moviles.IPN_Tycoon.engine.ElementoNatural
+import io.moviles.IPN_Tycoon.engine.EntornoCampus
+import io.moviles.IPN_Tycoon.engine.EscuelaVecina
+import io.moviles.IPN_Tycoon.engine.GeneradorVegetacion
+import io.moviles.IPN_Tycoon.engine.NubeNiebla
+import io.moviles.IPN_Tycoon.engine.RomboMapa
+import io.moviles.IPN_Tycoon.engine.TerrenosNaturales
+import io.moviles.IPN_Tycoon.engine.TipoNatural
 import io.moviles.IPN_Tycoon.engine.EventEngine
 import io.moviles.IPN_Tycoon.engine.EventoEfecto
 import io.moviles.IPN_Tycoon.engine.GameCycleEngine
@@ -275,6 +284,59 @@ class GameScreen(game: Main) : BaseScreen(game) {
     )
     private val floatingEffects = mutableListOf<FloatingRevenueEffect>()
 
+    // ── Naturaleza de los terrenos y entorno de Zacatenco ─────────────
+    private val terrenos = TerrenosNaturales()
+    private var rombo: RomboMapa? = null
+    private var nubesNiebla: List<NubeNiebla> = emptyList()
+    private val naturalezaTexturas = mutableMapOf<TipoNatural, Texture>()
+    private val vecinaTexturas = mutableMapOf<String, Texture?>()
+    private var nieblaPixelTex: Texture? = null
+    private var nieblaNubeTex: Texture? = null
+    private val colorNiebla  = Color(0.80f, 0.83f, 0.87f, 1f)   // fondo fuera del mapa
+    private val colorVecina  = Color(0.86f, 0.89f, 0.94f, 0.85f) // escuelas vecinas, como entre la niebla
+    private var tiempoNiebla = 0f
+
+    private fun texturaNatural(tipo: TipoNatural): Texture =
+        naturalezaTexturas.getOrPut(tipo) {
+            Texture("Mapa/Naturaleza/${tipo.archivo}".toInternalFile()).apply {
+                setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+            }
+        }
+
+    private fun texturaVecina(escuela: EscuelaVecina): Texture? =
+        vecinaTexturas.getOrPut(escuela.id) {
+            val file = "Mapa/Edificios/${escuela.textura}".toInternalFile()
+            if (file.exists()) Texture(file).apply {
+                setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+            } else null
+        }
+
+    private fun nieblaPixel(): Texture = nieblaPixelTex ?: run {
+        val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
+        pixmap.setColor(Color.WHITE)
+        pixmap.fill()
+        Texture(pixmap).also { pixmap.dispose(); nieblaPixelTex = it }
+    }
+
+    /** Nube suave: círculo blanco que se desvanece hacia los bordes. */
+    private fun nieblaNube(): Texture = nieblaNubeTex ?: run {
+        val n = 128
+        val pixmap = Pixmap(n, n, Pixmap.Format.RGBA8888)
+        pixmap.blending = Pixmap.Blending.None
+        for (py in 0 until n) for (px in 0 until n) {
+            val dx = (px - n / 2f) / (n / 2f)
+            val dy = (py - n / 2f) / (n / 2f)
+            val a = (1f - (dx * dx + dy * dy)).coerceIn(0f, 1f)
+            pixmap.setColor(1f, 1f, 1f, a * a)
+            pixmap.drawPixel(px, py)
+        }
+        Texture(pixmap).also {
+            it.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+            pixmap.dispose()
+            nieblaNubeTex = it
+        }
+    }
+
     // ── OPTIMIZACIÓN: Datos de renderizado pre-calculados ─────────────
     /**
      * Combina edificio + etiqueta en un solo objeto para:
@@ -507,6 +569,12 @@ class GameScreen(game: Main) : BaseScreen(game) {
                     }
                 }
 
+                // 2. Escuelas vecinas (decorativas, fuera del mapa)
+                escuelaVecinaEn(worldTouch.x, worldTouch.y)?.let { escuela ->
+                    EscuelaVecinaWindow(escuela).show(stage)
+                    return true
+                }
+
                 try {
                     val logicaLayer = m.layers["Logica_Clics"] ?: return false
                     logicaLayer.objects.filterIsInstance<RectangleMapObject>().forEach { obj ->
@@ -518,6 +586,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
                             currentInfoWindow = BuildingInfoWindow(propiedad) {
                                 // Invalidar HUD y refrescar la textura cacheada del entry
                                 hudDirty = true
+                                // Al comprar, los árboles y rocas del terreno desaparecen
+                                if (propiedad.comprada) terrenos.alComprar(propId)
                                 invalidateRenderEntry(propId)
                                 Gdx.app.log("GAME", "${propiedad.nombre} → nivel ${propiedad.nivel}")
                             }
@@ -547,6 +617,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
         Gdx.input.inputProcessor = multiplexer
 
         prepararRenderEntries()
+        prepararNaturaleza()
         setupHUD()
     }
 
@@ -781,6 +852,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
     }
 
     private fun actualizarCamara() {
+        rombo?.let { r ->
+            val (cx, cy) = r.limitar(targetCameraPos.x, targetCameraPos.y, EntornoCampus.LIMITE_CAMARA)
+            targetCameraPos.set(cx, cy, 0f)
+        }
         camera.position.lerp(targetCameraPos, 0.2f)
         camera.update()
         renderer?.setView(camera)
@@ -791,6 +866,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private fun renderizarMundo(delta: Float) {
         val r = renderer ?: return
         val zoom = camera.zoom
+        dibujarFondoNiebla(r.batch)
         r.render(layerIndicesToRender)
 
         r.batch.begin()
@@ -799,6 +875,14 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
             val drawLabels    = zoom <= maxZoomForLabels
             val useSmallScale = zoom > maxZoomForFullBuildings
+
+            // ====================== NATURALEZA Y ENTORNO ======================
+            tiempoNiebla += delta
+            for (e in terrenos.todos) {
+                if (e.visible) dibujarElemento(r.batch, e, delta)
+            }
+            dibujarEntorno(r.batch)
+            r.batch.color = Color.WHITE
 
             // ====================== EDIFICIOS COMPRADOS ======================
             for (entry in renderEntries) {
@@ -923,6 +1007,110 @@ class GameScreen(game: Main) : BaseScreen(game) {
         r.batch.end()
     }
 
+    // ── Naturaleza y entorno del campus ───────────────────────────────
+    /** Crea la vegetación de cada terreno, el rombo del mapa y la neblina. Se llama al entrar al mapa. */
+    private fun prepararNaturaleza() {
+        terrenos.reiniciar()
+        val m = map ?: return
+        val props    = m.properties
+        val columnas = (props["width"] as? Int) ?: 500
+        val filas    = (props["height"] as? Int) ?: 500
+        val anchoT   = ((props["tilewidth"] as? Int) ?: 64).toFloat()
+        val altoT    = ((props["tileheight"] as? Int) ?: 32).toFloat()
+        val r = RomboMapa.desdeMapa(columnas, filas, anchoT, altoT)
+        rombo = r
+        if (nubesNiebla.isEmpty()) nubesNiebla = EntornoCampus.nubesNiebla(r)
+
+        val logica = m.layers["Logica_Clics"] ?: return
+        logica.objects.filterIsInstance<RectangleMapObject>().forEach { obj ->
+            val raw       = obj.name ?: return@forEach
+            val propId    = puntosAPropiedad[raw] ?: raw
+            val propiedad = PropiedadRepository.getPropiedad(propId) ?: return@forEach
+            val rect      = obj.rectangle
+            terrenos.registrar(
+                propId,
+                propiedad.comprada,
+                GeneradorVegetacion.generar(propId.hashCode(), rect.x, rect.y, rect.width, rect.height)
+            )
+        }
+    }
+
+    /** Fuera del mapa todo es neblina gris: así no se confunde con terreno que se puede comprar. */
+    private fun dibujarFondoNiebla(batch: Batch) {
+        batch.begin()
+        batch.color = colorNiebla
+        batch.draw(nieblaPixel(), screenRect.x, screenRect.y, screenRect.width, screenRect.height)
+        batch.color = Color.WHITE
+        batch.end()
+    }
+
+    /** Nubes de neblina que se mueven despacio y escuelas vecinas del IPN con su nombre. */
+    private fun dibujarEntorno(batch: Batch) {
+        val r = rombo ?: return
+
+        // Nubes: un poco más claras que el fondo, siempre fuera del mapa
+        batch.setColor(0.93f, 0.95f, 0.97f, 0.7f)
+        for (nube in nubesNiebla) {
+            val dx = MathUtils.sin(tiempoNiebla * 0.15f + nube.fase) * 180f
+            val d  = nube.radio * 2f
+            if (!isVisible(nube.x + dx, nube.y, d, d)) continue
+            batch.draw(nieblaNube(), nube.x + dx - nube.radio, nube.y - nube.radio, d, d)
+        }
+
+        for (escuela in EntornoCampus.ESCUELAS_VECINAS) {
+            val tex = texturaVecina(escuela) ?: continue
+            val (x, y) = r.punto(escuela.u, escuela.v)
+            val w = escuela.ancho
+            val h = w * tex.height / tex.width
+            if (!isVisible(x, y + h / 2f, w, h)) continue
+            batch.color = colorVecina
+            batch.draw(tex, x - w / 2f, y, w, h)
+
+            if (camera.zoom <= 6.5f) {
+                val layout = GlyphLayout(worldFont, escuela.siglas)
+                batch.color = Color.WHITE
+                batch.draw(
+                    labelBgTexture,
+                    x - layout.width / 2f - 40f, y + h + 20f,
+                    layout.width + 80f, layout.height + 40f
+                )
+                worldFont.color = Color.WHITE
+                worldFont.draw(batch, layout, x - layout.width / 2f, y + h + 40f + layout.height)
+            }
+        }
+        batch.color = Color.WHITE
+    }
+
+    /** Dibuja un árbol o roca; al comprar el terreno se encoge y se desvanece en 0.35 s. */
+    private fun dibujarElemento(batch: Batch, e: ElementoNatural, delta: Float) {
+        val tex = texturaNatural(e.tipo)
+        var h = e.tipo.altoMundo * e.escala
+        var w = h * tex.width / tex.height
+        if (!isVisible(e.x, e.y + h / 2f, w, h)) return
+
+        var alpha = 1f
+        if (e.quitado) {
+            e.animSalida = (e.animSalida + delta / 0.35f).coerceAtMost(1f)
+            val s = 1f - 0.6f * e.animSalida
+            w *= s
+            h *= s
+            alpha = 1f - e.animSalida
+        }
+        batch.setColor(1f, 1f, 1f, alpha)
+        batch.draw(tex, e.x - w / 2f, e.y, w, h)
+    }
+
+    /** Escuela vecina bajo el punto tocado, si hay. */
+    private fun escuelaVecinaEn(wx: Float, wy: Float): EscuelaVecina? {
+        val r = rombo ?: return null
+        return EntornoCampus.ESCUELAS_VECINAS.firstOrNull { escuela ->
+            val tex = texturaVecina(escuela) ?: return@firstOrNull false
+            val (x, y) = r.punto(escuela.u, escuela.v)
+            val h = escuela.ancho * tex.height / tex.width
+            wx in (x - escuela.ancho / 2f)..(x + escuela.ancho / 2f) && wy in y..(y + h * 0.85f)
+        }
+    }
+
     private fun actualizarCicloDeJuego(delta: Float) {
         // Juego en pausa mientras haya una decisión sin responder o el reloj esté en PAUSA
         val ciclosCompletados = cycleTimeController.avanzar(delta, bloqueado = decisionWindow != null)
@@ -1025,6 +1213,12 @@ class GameScreen(game: Main) : BaseScreen(game) {
         buildingTextureCache.values.forEach { it?.dispose() }
         buildingTextureCache.clear()
         map?.dispose()
+        naturalezaTexturas.values.forEach { it.dispose() }
+        naturalezaTexturas.clear()
+        vecinaTexturas.values.forEach { it?.dispose() }
+        vecinaTexturas.clear()
+        nieblaPixelTex?.dispose()
+        nieblaNubeTex?.dispose()
     }
 
     // ── Tutorial ──────────────────────────────────────────────────────
