@@ -40,9 +40,73 @@ class ObraEnCurso(
         require(bloques.isNotEmpty()) { "Una obra necesita al menos un bloque" }
     }
 
+    /** Segundos de animación en tiempo real: mueve a los trabajadores aunque la obra sea larga. */
+    var reloj: Float = 0f
+        private set
+
+    /** Segundos que faltan según las cuadrillas, o null si la animación corre por su cuenta. */
+    var restante: Float? = null
+        private set
+
+    private var avanceReal: Float? = null
+    private var finalizando = false
+
     fun avanzar(delta: Float) {
-        if (delta > 0f) tiempo = (tiempo + delta).coerceAtMost(duracionTotal)
+        if (delta <= 0f) return
+        reloj += delta
+        if (avanceReal != null && !finalizando) return
+        tiempo = if (finalizando && tiempo < finDeColocacion) {
+            // Si se terminó antes de tiempo, lo que faltaba se coloca deprisa
+            (tiempo + delta * PRISA).coerceAtMost(finDeColocacion)
+        } else {
+            (tiempo + delta).coerceAtMost(duracionTotal)
+        }
     }
+
+    /** true en una mejora larga: la grúa se mueve sin pausas, tan despacio como dure su turno. */
+    val continua: Boolean get() = esMejora && avanceReal != null && !finalizando
+
+    /**
+     * Ajusta la animación a una obra larga. Al construir, cada bloque espera su turno colgado de la
+     * grúa y baja en los últimos segundos; al mejorar, el movimiento se reparte en todo el turno.
+     */
+    fun sincronizar(transcurrido: Float, duracion: Float) {
+        if (finalizando || duracion <= 0f) return
+        val hecho = transcurrido.coerceIn(0f, duracion)
+        avanceReal = hecho / duracion
+        restante = duracion - hecho
+        val util = duracion - preparacion
+        tiempo = if (hecho < preparacion || util <= 0f) {
+            hecho.coerceAtMost(preparacion)
+        } else {
+            val turno = util / bloques.size
+            val enTurnos = ((hecho - preparacion) / turno).coerceAtMost(bloques.size - 0.001f)
+            val indice = enTurnos.toInt()
+            val dentro = (enTurnos - indice) * turno
+            val avance = (if (esMejora) {
+                // El polvo del final se asienta pronto; el resto del turno es para retirar y colocar
+                val asentar = (turno * (1f - ENCAJE)).coerceAtMost(MAXIMO_ASENTANDO)
+                val colocar = turno - asentar
+                if (dentro < colocar) ENCAJE * dentro / colocar
+                else ENCAJE + (1f - ENCAJE) * (dentro - colocar) / asentar
+            } else {
+                val movimiento = duracionBloque.coerceAtMost(turno)
+                (dentro - (turno - movimiento)) / movimiento
+            }).coerceIn(0f, 0.999f)
+            preparacion + duracionBloque * (indice + avance)
+        }
+    }
+
+    /** La obra quedó pagada y entregada: solo falta que la animación cierre. */
+    fun finalizar() {
+        finalizando = true
+        avanceReal = 1f
+        restante = 0f
+    }
+
+    /** true mientras un bloque espera su turno. */
+    val esperando: Boolean
+        get() = !esMejora && avanceReal != null && !finalizando && indiceActual >= 0 && avanceBloque <= 0.0005f
 
     val terminada: Boolean get() = tiempo >= duracionTotal
 
@@ -71,7 +135,7 @@ class ObraEnCurso(
         }
 
     /** Valor de la barra de progreso: llega a 1 al colocar el último bloque. */
-    val progreso: Float get() = (tiempo / finDeColocacion).coerceIn(0f, 1f)
+    val progreso: Float get() = avanceReal ?: (tiempo / finDeColocacion).coerceIn(0f, 1f)
 
     /** Opacidad del terreno sólido sobre el fantasma. */
     val terreno: Float get() = (tiempo / (preparacion * 0.9f)).coerceIn(0f, 1f)
@@ -85,6 +149,8 @@ class ObraEnCurso(
         const val ENCAJE = 0.78f
         /** En una remodelación, parte del turno de cada zona que se va en retirar lo viejo. */
         const val RETIRO = 0.36f
+        private const val PRISA = 5f
+        private const val MAXIMO_ASENTANDO = 1.1f
         private const val MAXIMO_COLOCANDO = 7.5f
         private const val MAXIMO_REMODELANDO = 6.9f
     }
@@ -124,6 +190,9 @@ object GestorObras {
         return terminadas
     }
 
-    /** Da por terminadas todas las obras (al salir de la partida o cargar otra). */
+    /** Quita la animación de una obra cancelada. */
+    fun quitar(propiedadId: String) { obras.remove(propiedadId) }
+
+    /** Quita todas las animaciones (al salir de la partida o cargar otra). */
     fun reiniciar() = obras.clear()
 }

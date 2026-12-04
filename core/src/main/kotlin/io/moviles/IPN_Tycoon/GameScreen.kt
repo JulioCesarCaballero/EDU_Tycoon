@@ -43,6 +43,10 @@ import io.moviles.IPN_Tycoon.engine.EventoEfecto
 import io.moviles.IPN_Tycoon.engine.GameCycleEngine
 import io.moviles.IPN_Tycoon.engine.GameEvent
 import io.moviles.IPN_Tycoon.engine.FantasmasEncimados
+import io.moviles.IPN_Tycoon.engine.GestorCuadrillas
+import io.moviles.IPN_Tycoon.engine.TiemposDeObra
+import io.moviles.IPN_Tycoon.engine.Trabajo
+import com.kotcrab.vis.ui.widget.VisWindow
 import io.moviles.IPN_Tycoon.engine.GestorObras
 import io.moviles.IPN_Tycoon.engine.VistaMapa
 import io.moviles.IPN_Tycoon.engine.OpcionDecision
@@ -122,7 +126,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private var initialZoom = 5f
     private val tempCamara = Vector3()
     private val tempCentro = Vector3()
-    private val estaComprado: (String) -> Boolean = { PropiedadRepository.getPropiedad(it)?.comprada == true }
+    /** Para la transparencia de los fantasmas, un edificio en obra cuenta como comprado. */
+    private val estaComprado: (String) -> Boolean = {
+        PropiedadRepository.getPropiedad(it)?.comprada == true || GestorCuadrillas.estaActivo(it)
+    }
     private val distanciaALaCamara: (String) -> Float = { id ->
         val entry = renderEntries.firstOrNull { it.propiedad.id == id }
         if (entry == null) Float.MAX_VALUE / 4f
@@ -172,10 +179,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
     // OPTIMIZACIÓN: Pre-resolvemos la textura en BuildingRenderInfo para
     // no llamar a getBuildingTexture() cada frame (evita hashmap lookup + lambda)
-    private fun getBuildingTexture(propiedad: Propiedad): Texture? {
+    private fun getBuildingTexture(propiedad: Propiedad, nivel: Int = propiedad.nivel): Texture? {
         val prefix = propiedad.texturePrefix ?: return null
         // Un edificio sin comprar usa el dibujo de nivel 1 para mostrarse como fantasma
-        val key    = "${prefix}lvl${propiedad.nivel.coerceAtLeast(1)}"
+        val key    = "${prefix}lvl${nivel.coerceAtLeast(1)}"
         // getOrPut con valor ya computado evita la lambda en cache hit
         val cached = buildingTextureCache[key]
         if (cached != null) return cached
@@ -212,7 +219,11 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
     // ── Diálogo ───────────────────────────────────────────────────────
     private var dialogoActor: DialogoActor? = null
-    private var currentInfoWindow: BuildingInfoWindow? = null
+    private var currentInfoWindow: VisWindow? = null
+    private var botonObras: TextButton? = null
+    /** Obras sin dibujo propio, para no reintentar su animación en cada cuadro. */
+    private val sinAnimacion = mutableSetOf<String>()
+    private var momentoDePausa = 0L
     private val backgroundTexture: Texture by lazy {
         Texture("background.png".toInternalFile()).apply {
             setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
@@ -535,16 +546,17 @@ class GameScreen(game: Main) : BaseScreen(game) {
                             val rawName   = obj.name ?: ""
                             val propId    = puntosAPropiedad[rawName] ?: rawName
                             val propiedad = PropiedadRepository.getPropiedad(propId) ?: return false
-                            // Mientras se construye no se abre la ficha
+                            // Con una obra encargada se abre su detalle en lugar de la ficha
+                            if (GestorCuadrillas.trabajo(propiedad.id) != null) {
+                                abrirObra(propiedad.id)
+                                return true
+                            }
+                            // La animación de cierre todavía está corriendo
                             if (GestorObras.obra(propiedad.id) != null) return true
 
-                            currentInfoWindow = BuildingInfoWindow(propiedad) {
-                                // Invalidar HUD y refrescar la textura cacheada del entry
-                                hudDirty = true
-                                iniciarObra(propiedad.id)
-                                Gdx.app.log("GAME", "${propiedad.nombre} → nivel ${propiedad.nivel}")
-                            }
-                            currentInfoWindow?.show(stage)
+                            val ficha = BuildingInfoWindow(propiedad) { alCambiarObras() }
+                            currentInfoWindow = ficha
+                            ficha.show(stage)
                             return true
                         }
                     }
@@ -574,6 +586,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
         prepararRenderEntries()
         setupHUD()
+        sincronizarObras()
     }
 
     /**
@@ -586,17 +599,72 @@ class GameScreen(game: Main) : BaseScreen(game) {
         }
     }
 
-    /** Después de comprar o mejorar: actualiza el dibujo y arranca la animación de la obra. */
-    private fun iniciarObra(propId: String) {
-        val entry = renderEntries.find { it.propiedad.id == propId } ?: return
-        val anterior = entry.cachedTex
-        invalidateRenderEntry(entry.propiedad.id)
-        obraRenderer.iniciar(entry.propiedad, entry.cachedTex, anterior)
+    // ── Obras y cuadrillas ───────────────────────────────────────────
+
+    /** Arranca la animación de las obras en curso que aún no la tengan y las pone al día. */
+    private fun sincronizarObras() {
+        GestorCuadrillas.activos.forEach { trabajo ->
+            if (GestorObras.obra(trabajo.propiedadId) == null && trabajo.propiedadId !in sinAnimacion) {
+                iniciarObra(trabajo)
+            }
+            GestorObras.obra(trabajo.propiedadId)?.sincronizar(trabajo.transcurrido, trabajo.duracion)
+        }
     }
 
+    private fun iniciarObra(trabajo: Trabajo) {
+        val entry = renderEntries.find { it.propiedad.id == trabajo.propiedadId } ?: return
+        val destino = getBuildingTexture(entry.propiedad, trabajo.nivelDestino)
+        obraRenderer.iniciar(entry.propiedad, destino, entry.cachedTex, trabajo.nivelDestino)
+        if (GestorObras.obra(trabajo.propiedadId) == null) sinAnimacion.add(trabajo.propiedadId)
+    }
+
+    /** Actualiza dibujos, avisa y guarda cuando una o varias obras quedan listas. */
+    private fun anunciarTerminadas() {
+        val terminadas = GestorCuadrillas.consumirTerminadas()
+        if (terminadas.isEmpty()) return
+        terminadas.forEach {
+            invalidateRenderEntry(it.propiedadId)
+            GestorObras.obra(it.propiedadId)?.finalizar()
+            sinAnimacion.remove(it.propiedadId)
+        }
+        hudDirty = true
+        AudioManager.reproducirSonidoDinero()
+        showObraToast(terminadas)
+        autoGuardado.guardarAhora()
+    }
+
+    private fun alCambiarObras() {
+        hudDirty = true
+        autoGuardado.guardarAhora()
+    }
+
+    private fun alCancelarObra(propId: String) {
+        GestorObras.quitar(propId)
+        obraRenderer.liberar(propId)
+        sinAnimacion.remove(propId)
+        alCambiarObras()
+    }
+
+    private fun abrirObra(propId: String) {
+        currentInfoWindow?.remove()
+        val ventana = VentanaObra(propId, ::alCambiarObras, ::alCancelarObra)
+        currentInfoWindow = ventana
+        stage.addActor(ventana)
+    }
+
+    private fun abrirCuadrillas() {
+        if (decisionWindow != null) return
+        currentInfoWindow?.remove()
+        val ventana = VentanaCuadrillas(::abrirObra, ::alCambiarObras)
+        currentInfoWindow = ventana
+        stage.addActor(ventana)
+    }
+
+    /** Quita las animaciones; las obras siguen con las cuadrillas. */
     private fun terminarObras() {
         GestorObras.reiniciar()
         obraRenderer.limpiar()
+        sinAnimacion.clear()
     }
 
     /** Dónde se dibuja un edificio según el zoom (LOD). */
@@ -826,6 +894,14 @@ class GameScreen(game: Main) : BaseScreen(game) {
             }).right().pad(10f).size(80f)
         }
         stage.addActor(hudTable)
+
+        val obrasBoton = TextButton("OBRAS", skin).apply { onChange { abrirCuadrillas() } }
+        botonObras = obrasBoton
+        stage.addActor(Table().apply {
+            setFillParent(true)
+            bottom().left()
+            add(obrasBoton).width(150f).height(44f).pad(12f)
+        })
     }
 
     // ── Render ────────────────────────────────────────────────────────
@@ -896,7 +972,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 // PASO B: Fondos de etiquetas (no comprados)
                 r.batch.color = Color.WHITE
                 for (entry in renderEntries) {
-                    if (entry.propiedad.comprada) continue
+                    if (entry.propiedad.comprada || obraRenderer.tieneObra(entry.propiedad.id)) continue
                     // Culling 2D usando coordenadas de la ETIQUETA
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW * 0.9f, entry.nameBgH * 0.9f)) continue
                     r.batch.draw(
@@ -911,7 +987,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 // PASO C: Textos (la fuente mantiene el color internamente)
                 worldFont.color = Color.GOLD
                 for (entry in renderEntries) {
-                    if (entry.propiedad.comprada) continue
+                    if (entry.propiedad.comprada || obraRenderer.tieneObra(entry.propiedad.id)) continue
                     val layout = entry.nameLayout ?: continue
                     // Culling 2D usando coordenadas de la ETIQUETA
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW, entry.nameBgH)) continue
@@ -924,6 +1000,22 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 if (obraRenderer.tieneObra(entry.propiedad.id)) {
                     obraRenderer.dibujarEfectos(r.batch, entry.propiedad.id, areaDe(entry))
                 }
+            }
+
+            // Turno de las obras que esperan cuadrilla (y tiempo de las que no tienen dibujo)
+            for (entry in renderEntries) {
+                val trabajo = GestorCuadrillas.trabajo(entry.propiedad.id) ?: continue
+                if (obraRenderer.tieneObra(entry.propiedad.id)) continue
+                val turno = GestorCuadrillas.posicionEnCola(entry.propiedad.id)
+                val texto = if (turno > 0) "En cola $turno" else "En obra ${TiemposDeObra.texto(trabajo.restante)}"
+                if (!isVisible(entry.bWorldX, entry.bWorldY, entry.propiedad.renderW, entry.propiedad.renderH)) continue
+                val layout = GlyphLayout(worldFont, texto)
+                val x = entry.lWorldX
+                val y = entry.lWorldY + entry.nameBgH * 1.2f
+                r.batch.color = Color.WHITE
+                r.batch.draw(labelBgTexture, x - layout.width / 2f - 40f, y - layout.height / 2f - 20f, layout.width + 80f, layout.height + 40f)
+                worldFont.color = Color.ORANGE
+                worldFont.draw(r.batch, texto, x - layout.width / 2f, y + layout.height / 2f)
             }
 
             // Tutorial highlight
@@ -1005,10 +1097,11 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
         // Actualizar ciclos independientes por edificio respetando la velocidad seleccionada (1x / 2x / PAUSA)
         if (decisionWindow == null && !cycleTimeController.estaPausado) {
-            GestorObras.actualizar(delta * cycleTimeController.velocidadActual.multiplicador).forEach { id ->
-                obraRenderer.liberar(id)
-                AudioManager.reproducirSonidoDinero()
-            }
+            GestorCuadrillas.avanzar(delta * cycleTimeController.velocidadActual.multiplicador)
+            anunciarTerminadas()
+            sincronizarObras()
+            GestorObras.actualizar(delta * cycleTimeController.velocidadActual.multiplicador)
+                .forEach { obraRenderer.liberar(it) }
             val completados = BuildingIncomeManager.actualizar(delta * cycleTimeController.velocidadActual.multiplicador)
             if (completados.isNotEmpty()) {
                 hudDirty = true
@@ -1021,6 +1114,12 @@ class GameScreen(game: Main) : BaseScreen(game) {
      * Solo recalcula si hudDirty = true (al comprar/mejorar/fin de ciclo).
      */
     private fun actualizarIndicadoresHUD() {
+        // También en pausa: una obra puede terminarse pagando o mientras la app estuvo en segundo plano
+        anunciarTerminadas()
+        sincronizarObras()
+        botonObras?.setText("OBRAS ${GestorCuadrillas.ocupadas}/${GestorCuadrillas.cuadrillas}" +
+            if (GestorCuadrillas.cola.isEmpty()) "" else " +${GestorCuadrillas.cola.size}")
+
         if (hudDirty) recalcularHUDCache()
 
         if (GameState.dinero != lastMoney) {
@@ -1069,13 +1168,26 @@ class GameScreen(game: Main) : BaseScreen(game) {
     /** La app pasa a segundo plano (botón Home, llamada, cambiar de app). */
     override fun pause() {
         super.pause()
-        if (modoCarga) autoGuardado.guardarAhora()
+        if (modoCarga) {
+            autoGuardado.guardarAhora()
+            momentoDePausa = System.currentTimeMillis()
+        }
+    }
+
+    /** Al volver, las cuadrillas cuentan el tiempo que la app estuvo en segundo plano. */
+    override fun resume() {
+        super.resume()
+        if (momentoDePausa > 0L) {
+            GestorCuadrillas.avanzar((System.currentTimeMillis() - momentoDePausa) / 1000f)
+            momentoDePausa = 0L
+        }
     }
 
     /** Se sale de la partida (menú principal o botón Atrás). */
     override fun hide() {
         super.hide()
         if (modoCarga) autoGuardado.guardarAhora()
+        momentoDePausa = 0L
         terminarObras()
     }
 
@@ -1186,6 +1298,25 @@ class GameScreen(game: Main) : BaseScreen(game) {
         toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.22f)
         toast.addAction(Actions.sequence(
             Actions.fadeIn(0.25f), Actions.delay(5f), Actions.fadeOut(0.4f)
+        ))
+    }
+
+    private fun showObraToast(terminadas: List<Trabajo>) {
+        val toast = eventTable ?: return
+        val nombres = terminadas.mapNotNull { PropiedadRepository.getPropiedad(it.propiedadId)?.nombre }
+        eventTituloLabel?.setText(if (nombres.size == 1) "Obra terminada" else "${nombres.size} obras terminadas")
+        eventTituloLabel?.setColor(Color.GREEN)
+        eventEfectoLabel?.setText(
+            if (terminadas.size == 1 && terminadas[0].esMejora) "${nombres.joinToString()} subió a nivel ${terminadas[0].nivelDestino}"
+            else nombres.joinToString()
+        )
+        eventEfectoLabel?.setColor(Color.WHITE)
+        toast.clearActions()
+        toast.color.a = 0f
+        toast.invalidateHierarchy(); toast.pack()
+        toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.22f)
+        toast.addAction(Actions.sequence(
+            Actions.fadeIn(0.25f), Actions.delay(4f), Actions.fadeOut(0.4f)
         ))
     }
 

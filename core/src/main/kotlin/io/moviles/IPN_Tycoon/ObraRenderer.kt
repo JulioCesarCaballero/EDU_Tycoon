@@ -21,6 +21,7 @@ import io.moviles.IPN_Tycoon.engine.PlanoObra
 import io.moviles.IPN_Tycoon.engine.PlanosDeMejora
 import io.moviles.IPN_Tycoon.engine.PlanosDeObra
 import io.moviles.IPN_Tycoon.engine.Punto
+import io.moviles.IPN_Tycoon.engine.TiemposDeObra
 import ktx.assets.toInternalFile
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -112,21 +113,21 @@ class ObraRenderer : Disposable {
      * Arranca la obra de una propiedad recién comprada o mejorada.
      * Si el edificio todavía no tiene dibujo o plano, aparece terminado como antes.
      */
-    fun iniciar(propiedad: Propiedad, nueva: Texture?, anterior: Texture?) {
+    fun iniciar(propiedad: Propiedad, nueva: Texture?, anterior: Texture?, nivel: Int = propiedad.nivel) {
         val plano = PlanosDeObra.para(propiedad.texturePrefix) ?: return
         if (nueva == null) return
-        val esMejora = propiedad.nivel > 1
+        val esMejora = nivel > 1
         liberar(propiedad.id)
         try {
             val creadas = mutableListOf<Texture>()
             texturasPorObra[propiedad.id] = creadas
             val nombre = if (propiedad.id == "escom_hitbox") "ESCOM" else propiedad.nombre
             val prefijo = propiedad.texturePrefix
-            val ruta = "Mapa/Edificios/${prefijo}lvl${propiedad.nivel}.png"
-            val mejora = if (esMejora && anterior != null) PlanosDeMejora.para(prefijo, propiedad.nivel) else null
+            val ruta = "Mapa/Edificios/${prefijo}lvl${nivel}.png"
+            val mejora = if (esMejora && anterior != null) PlanosDeMejora.para(prefijo, nivel) else null
 
             visuales[propiedad.id] = if (mejora != null) {
-                val rutaVieja = "Mapa/Edificios/${prefijo}lvl${propiedad.nivel - 1}.png"
+                val rutaVieja = "Mapa/Edificios/${prefijo}lvl${nivel - 1}.png"
                 val (fuera, zonas) = remodelacion(ruta, mejora, creadas)
                 val (fueraVieja, zonasViejas) = remodelacion(rutaVieja, mejora, creadas)
                 Visual(plano, nombre, nueva, anterior, fuera, zonas, fueraVieja, zonasViejas)
@@ -433,6 +434,9 @@ class ObraRenderer : Disposable {
         val nueva = zona?.let { visual.piezas[it] }
         val u = obra.avanceBloque
         val reposo = grua.x - 120f
+        // En una mejora larga la carga se mece, y arranca a paso parejo para que nunca parezca detenida
+        val vaiven = if (obra.continua) sin(obra.reloj * 1.7f) * 7f else 0f
+        fun arranque(t: Float) = if (obra.continua) t else t * t
 
         // Dónde está el carro de la grúa en cada momento
         val enganche = 0.3f
@@ -443,13 +447,18 @@ class ObraRenderer : Disposable {
         val siguiente = obra.bloques.getOrNull(indice + 1)?.let { visual.piezasViejas[it] }
         val ganchoX = when {
             vieja == null || nueva == null -> reposo
-            u < ObraEnCurso.RETIRO -> centroDe(vieja) + recorridoDe(vieja) * llevando * llevando
-            u < ObraEnCurso.ENCAJE -> centroDe(nueva) + recorridoDe(nueva) * (1f - suave(bajando / 0.45f))
+            u < ObraEnCurso.RETIRO -> centroDe(vieja) + recorridoDe(vieja) * arranque(llevando) + vaiven * llevando
+            u < ObraEnCurso.ENCAJE -> centroDe(nueva) + recorridoDe(nueva) * (1f - suave(bajando / 0.45f)) + vaiven * (1f - bajando)
             else -> centroDe(nueva) + ((siguiente?.let { centroDe(it) } ?: reposo) - centroDe(nueva)) * suave(soltando)
         }
 
-        if (obra.montaje > 0f) dibujarGrua(l, grua, obra.montaje, ganchoX)
+        val balanceo = if (obra.esperando) sin(obra.reloj * 1.3f) * 26f else 0f
+        if (obra.montaje > 0f) dibujarGrua(l, grua, obra.montaje, ganchoX + balanceo)
         if (vieja == null || nueva == null) return
+        if (obra.esperando) {
+            cable(ganchoX + balanceo, Punto(ganchoX + balanceo, grua.plumaEn(ganchoX) + 60f))
+            return
+        }
 
         if (u < ObraEnCurso.RETIRO) {
             if (retiro < enganche) {
@@ -461,9 +470,14 @@ class ObraRenderer : Disposable {
                 batch.color = Color.WHITE
                 cable(ganchoX, Punto(ganchoX, desde + (hasta - desde) * suave(retiro / enganche)))
             } else {
-                polvoBajo(vieja, llevando)
+                if (!obra.continua) polvoBajo(vieja, llevando)
+                // El polvo va a su ritmo aunque la grúa trabaje despacio: dos nubes al desprender la zona
+                else if (llevando < 0.5f) {
+                    polvoBajo(vieja, (obra.reloj * 1.4f) % 1f)
+                    polvoBajo(vieja, (obra.reloj * 1.4f + 0.5f) % 1f)
+                }
                 cargar(
-                    vieja, recorridoDe(vieja) * llevando * llevando, alturaDe(vieja) * llevando * llevando,
+                    vieja, recorridoDe(vieja) * arranque(llevando) + vaiven * llevando, alturaDe(vieja) * arranque(llevando),
                     ((1f - llevando) / 0.45f).coerceIn(0f, 1f), 0.95f, 0.45f, 0.15f
                 )
             }
@@ -471,7 +485,7 @@ class ObraRenderer : Disposable {
             batch.setColor(1f, 0.9f, 0.35f, 1f)
             dibujarPieza(batch, nueva.borde, nueva, area, 0f, 0f)
             cargar(
-                nueva, recorridoDe(nueva) * (1f - suave(bajando / 0.45f)),
+                nueva, recorridoDe(nueva) * (1f - suave(bajando / 0.45f)) + vaiven * (1f - bajando),
                 alturaDe(nueva) * (1f - suave((bajando - 0.35f) / 0.65f)),
                 (bajando / 0.3f).coerceIn(0f, 1f), 0.16f, 0.12f, 0.1f
             )
@@ -517,6 +531,10 @@ class ObraRenderer : Disposable {
                 val alturaMaxima = max(60f, arriba - (grua.plumaEn(centro) + 55f))
                 dx = (1f - suave(u / 0.3f)) * (grua.x - 130f - centro).coerceIn(0f, 150f)
                 subida = alturaMaxima * (1f - suave((u - 0.3f) / 0.48f))
+                if (obra.esperando) {
+                    dx += sin(obra.reloj * 1.3f) * 14f
+                    subida += sin(obra.reloj * 2.1f) * 6f
+                }
                 ganchoX = centro + dx
             }
         }
@@ -651,14 +669,15 @@ class ObraRenderer : Disposable {
     }
 
     private fun dibujarCuadrilla(l: Lienzo, obra: ObraEnCurso) {
-        val t = obra.tiempo
-        val visible = t > obra.preparacion * 0.65f && (!obra.colocacionCompleta || obra.tiempoDeCierre < 0.3f)
+        val t = obra.reloj
+        val visible = obra.tiempo > obra.preparacion * 0.65f && (!obra.colocacionCompleta || obra.tiempoDeCierre < 0.3f)
         if (!visible) return
         val c = l.plano.cuadrilla
         trabajador(l, c.carpintero, CARPINTERO, t, 0.2f, false)
         trabajador(l, c.ingeniera, INGENIERA, t, 0.4f, false)
-        if (obra.esMejora) return
-        trabajador(l, c.capataz, CAPATAZ, t, 2.2f, true)
+        // Una mejora larga también lleva a quien acarrea material, para que la obra se vea activa
+        if (obra.esMejora && !obra.continua) return
+        if (!obra.esMejora) trabajador(l, c.capataz, CAPATAZ, t, 2.2f, true)
         val v = (sin(t * 1.4f) + 1f) / 2f
         val cargador = Punto(
             c.cargadorDesde.x + (c.cargadorHasta.x - c.cargadorDesde.x) * v,
@@ -710,6 +729,9 @@ class ObraRenderer : Disposable {
             obra.colocacionCompleta -> "¡Obra terminada!"
             obra.esMejora           -> "Mejorando $nombre..."
             else                    -> "Construyendo $nombre..."
+        }.let { base ->
+            val falta = obra.restante
+            if (falta == null || obra.colocacionCompleta) base else "$base ${TiemposDeObra.texto(falta)}"
         }
         fuenteCreada = true
         fuente.data.setScale(TAMANO_TEXTO / TAMANO_FUENTE * l.escalaX)
