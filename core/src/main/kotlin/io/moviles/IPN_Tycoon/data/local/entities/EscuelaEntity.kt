@@ -19,5 +19,10 @@ data class EscuelaEntity(
     val ciclosJugados: Int     = 0,
     val alumnosTotales: Int    = 0,
     val fechaGuardado: Long    = System.currentTimeMillis(),
-    val obrasJson: String      = ""   // cuadrillas y obras, ver GestorCuadrillas.exportar()
+    /** Estado serializado del Instituto Rival (ver RivalState.serializar). Vacio = partida sin rival. */
+    val rivalJson: String      = "",
+    /** Puntos de reputación ganados o perdidos en los eventos de decisión (GameState.reputacionBonus). */
+    val reputacionBonus: Int   = 0,
+    /** Cuadrillas y obras en curso (ver GestorCuadrillas.exportar). Vacío = sin obras. */
+    val obrasJson: String      = ""
 )

@@ -11,6 +11,7 @@ import io.moviles.IPN_Tycoon.engine.ReglaDeCompra
 import io.moviles.IPN_Tycoon.engine.ResultadoCompra
 import io.moviles.IPN_Tycoon.engine.ResultadoEncargo
 import io.moviles.IPN_Tycoon.engine.TiemposDeObra
+import io.moviles.IPN_Tycoon.rival.RivalState
 import ktx.actors.onChange
 import ktx.scene2d.*
 
@@ -33,6 +34,9 @@ class BuildingInfoWindow(
         closeOnEscape()
         isModal = false
 
+        val nivelRival = if (data.comprada) 0 else RivalState.nivel(data.id)
+        val segundos = data.tiempoCicloSegundos.toInt()
+
         add(scene2d.table {
 
             // ── Nombre ────────────────────────────────────────────────
@@ -50,19 +54,25 @@ class BuildingInfoWindow(
 
             // ── Stats ─────────────────────────────────────────────────
             label("Capacidad: ${data.capacidad} alumnos"); row()
-            label("Ciclo de producción: ${data.tiempoCicloSegundos.toInt()}s") {
+            label("Ciclo de producción: ${segundos}s") {
                 color = Color.YELLOW
             }.cell(padBottom = 2f)
             row()
 
-            if (data.comprada) {
+            // Los ingresos llevan el mismo factor de mercado que se cobra en las burbujas.
+            if (nivelRival > 0) {
+                label("Propiedad del Instituto Rival (Nivel $nivelRival)") {
+                    color = Color.SALMON
+                }.cell(padTop = 6f)
+                row()
+            } else if (data.comprada) {
                 label("Nivel actual: ${data.nivel} / ${data.mejoraMax}") {
                     color = Color.CYAN
                 }.cell(padBottom = 2f)
                 row()
 
                 val ingresoCiclo = BuildingIncomeManager.calcularIngresoPorCiclo(data)
-                label("Ingreso por ciclo: \$${fmt(ingresoCiclo)}") {
+                label("Ingreso: \$${fmt(ingresoCiclo)} cada ${segundos}s") {
                     color = Color.GREEN
                 }
                 row()
@@ -82,63 +92,72 @@ class BuildingInfoWindow(
                 }
 
                 if (data.nivel < data.mejoraMax) {
-                    val ingresoSiguiente = BuildingIncomeManager.calcularIngresoPorCiclo(data, data.nivel + 1)
-                    label("Nivel ${data.nivel + 1}: \$${fmt(ingresoSiguiente)} cada ${data.tiempoCicloSegundos.toInt()}s") {
+                    val ingresoSiguiente = BuildingIncomeManager.calcularIngresoPorCiclo(
+                        data, data.nivel + 1, poderExtra = data.baseAlumnos.toLong()
+                    )
+                    label("Nivel ${data.nivel + 1}: \$${fmt(ingresoSiguiente)} cada ${segundos}s") {
                         color = Color.GRAY
                     }
                     row()
                 }
             } else {
-                val ingresoNivel1 = BuildingIncomeManager.calcularIngresoPorCiclo(data, 1)
-                label("Ingreso inicial: \$${fmt(ingresoNivel1)} cada ${data.tiempoCicloSegundos.toInt()}s") {
+                val ingresoNivel1 = BuildingIncomeManager.calcularIngresoPorCiclo(
+                    data, 1, poderExtra = data.baseAlumnos.toLong()
+                )
+                label("Ingreso al comprar: \$${fmt(ingresoNivel1)} cada ${segundos}s") {
                     color = Color.GREEN
                 }
                 row()
             }
 
-            // ── Costo ─────────────────────────────────────────────────
-            ReglaDeCompra.costoSiguiente(data)?.let { costo ->
-                label("Costo: \$${fmt(costo)}") {
+            // El edificio del rival no se puede comprar: sin costo, saldo ni botón.
+            if (nivelRival == 0) {
+                // ── Costo ─────────────────────────────────────────────
+                ReglaDeCompra.costoSiguiente(data)?.let { costo ->
+                    label("Costo: \$${fmt(costo)}") {
+                        color = Color.LIGHT_GRAY
+                    }.cell(padTop = 6f)
+                    row()
+                }
+
+                // ── Saldo actual ──────────────────────────────────────
+                label("") {
                     color = Color.LIGHT_GRAY
-                }.cell(padTop = 6f)
+                    saldoLabel = this
+                }.cell(padTop = 2f, padBottom = 2f)
                 row()
+
+                // ── Saldo después o cuánto falta ──────────────────────
+                label("") {
+                    estadoLabel = this
+                }.cell(padBottom = 4f)
+                row()
+
+                // ── Tiempo de obra y cuadrillas ───────────────────────
+                label("") {
+                    color = Color.LIGHT_GRAY
+                    obraLabel = this
+                }
+                row()
+
+                // ── Botón acción ──────────────────────────────────────
+                textButton("") {
+                    botonAccion = this
+                    onChange { intentarCompra() }
+                }.cell(padTop = 14f, expandX = true, fillX = true)
             }
-
-            // ── Saldo actual ──────────────────────────────────────────
-            label("") {
-                color = Color.LIGHT_GRAY
-                saldoLabel = this
-            }.cell(padTop = 2f, padBottom = 2f)
-            row()
-
-            // ── Saldo después o cuánto falta ──────────────────────────
-            label("") {
-                estadoLabel = this
-            }.cell(padBottom = 4f)
-            row()
-
-            // ── Tiempo de obra y cuadrillas ───────────────────────────
-            label("") {
-                color = Color.LIGHT_GRAY
-                obraLabel = this
-            }
-            row()
-
-            // ── Botón acción ──────────────────────────────────────────
-            textButton("") {
-                botonAccion = this
-                onChange { intentarCompra() }
-            }.cell(padTop = 14f, expandX = true, fillX = true)
         }).pad(16f)
 
-        actualizarEstado()
+        if (nivelRival == 0) actualizarEstado()
         pack()
         centerWindow()
     }
 
     override fun act(delta: Float) {
         super.act(delta)
-        if (GameState.dinero != saldoMostrado || GestorCuadrillas.libres != libresMostradas) actualizarEstado()
+        if (::botonAccion.isInitialized &&
+            (GameState.dinero != saldoMostrado || GestorCuadrillas.libres != libresMostradas)
+        ) actualizarEstado()
     }
 
     fun show(stage: Stage) { stage.addActor(this) }
@@ -183,6 +202,7 @@ class BuildingInfoWindow(
                 botonAccion.isDisabled = true
                 botonAccion.color = Color.WHITE
             }
+            ResultadoCompra.PropiedadDelRival -> mostrarPropiedadDelRival()
         }
     }
 
@@ -192,9 +212,18 @@ class BuildingInfoWindow(
                 onBuildingChanged()
                 remove()
             }
+            // El rival pudo comprarlo mientras esta ventana estaba abierta.
+            ResultadoEncargo.PropiedadDelRival -> mostrarPropiedadDelRival()
             // Si el saldo cambió justo antes del clic, la compra no se hace y la ventana muestra el estado real.
             else -> actualizarEstado()
         }
+    }
+
+    private fun mostrarPropiedadDelRival() {
+        estadoLabel.setText("")
+        botonAccion.setText("PROPIEDAD DEL RIVAL")
+        botonAccion.isDisabled = true
+        botonAccion.color = Color.SALMON
     }
 
     private fun textoAccion(costo: Long): String {

@@ -3,6 +3,7 @@ package io.moviles.IPN_Tycoon.engine
 import io.moviles.IPN_Tycoon.GameState
 import io.moviles.IPN_Tycoon.Propiedad
 import io.moviles.IPN_Tycoon.PropiedadRepository
+import io.moviles.IPN_Tycoon.rival.RivalState
 import kotlin.math.ceil
 import kotlin.math.min
 
@@ -53,6 +54,8 @@ sealed class ResultadoEncargo {
     data object YaEncargado : ResultadoEncargo()
     data object ColaLlena : ResultadoEncargo()
     data object NivelMaximo : ResultadoEncargo()
+    /** El edificio es del Instituto Rival: el jugador no lo puede encargar. */
+    data object PropiedadDelRival : ResultadoEncargo()
 }
 
 /**
@@ -95,6 +98,7 @@ object GestorCuadrillas {
     /** Encarga la compra o la siguiente mejora. Solo cobra si la obra queda en curso o en cola. */
     fun encargar(propiedad: Propiedad): ResultadoEncargo {
         if (trabajo(propiedad.id) != null) return ResultadoEncargo.YaEncargado
+        if (!propiedad.comprada && RivalState.posee(propiedad.id)) return ResultadoEncargo.PropiedadDelRival
         val costo = ReglaDeCompra.costoSiguiente(propiedad) ?: return ResultadoEncargo.NivelMaximo
         if (libres == 0 && enEspera.size >= MAXIMO_EN_COLA) return ResultadoEncargo.ColaLlena
         if (!GameState.gastar(costo)) return ResultadoEncargo.SaldoInsuficiente(costo - GameState.dinero)
@@ -245,6 +249,9 @@ object GestorCuadrillas {
         PropiedadRepository.getPropiedad(t.propiedadId)?.let {
             it.comprada = true
             it.nivel = t.nivelDestino
+            // Con el rival apagado pudo encargarse un edificio suyo: deja de ser del rival
+            // para que no tenga dos dueños al volver a encenderlo (igual que ReglaDeCompra).
+            RivalState.edificios.remove(it.id)
         }
         porAvisar.add(t)
     }

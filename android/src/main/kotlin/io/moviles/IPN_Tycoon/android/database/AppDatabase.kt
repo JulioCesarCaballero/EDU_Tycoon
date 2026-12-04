@@ -7,14 +7,47 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import io.moviles.IPN_Tycoon.data.local.daos.EscuelaDao
 import io.moviles.IPN_Tycoon.data.local.entities.EscuelaEntity
 
-@Database(entities = [EscuelaEntity::class], version = 5, exportSchema = false)
+@Database(entities = [EscuelaEntity::class], version = 7, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun escuelaDao(): EscuelaDao
 }
 
-/** v5: guarda las cuadrillas y sus obras sin borrar las partidas existentes. */
-val MIGRACION_4_5 = object : Migration(4, 5) {
+/**
+ * Agrega una columna solo si la tabla no la tiene. Hubo dos esquemas "v5" distintos en
+ * desarrollo (obras de cuadrillas en el fork del equipo y rival en el del profe), así que
+ * cada migración revisa antes de agregar para no fallar en ninguno de los dos.
+ */
+private fun agregarColumnaSiFalta(db: SupportSQLiteDatabase, columna: String, definicion: String) {
+    val existe = db.query("PRAGMA table_info(escuelas)").use { c ->
+        val idx = c.getColumnIndex("name")
+        var encontrada = false
+        while (c.moveToNext()) if (c.getString(idx) == columna) { encontrada = true; break }
+        encontrada
+    }
+    if (!existe) db.execSQL("ALTER TABLE escuelas ADD COLUMN $columna $definicion")
+}
+
+/** 4 -> 5: agrega el estado del Instituto Rival a cada partida guardada. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE escuelas ADD COLUMN obrasJson TEXT NOT NULL DEFAULT ''")
+        agregarColumnaSiFalta(db, "rivalJson", "TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+/** 5 -> 6: agrega la reputación de los eventos de decisión a cada partida guardada. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Un "v5" del fork del equipo traía obrasJson pero no rivalJson
+        agregarColumnaSiFalta(db, "rivalJson", "TEXT NOT NULL DEFAULT ''")
+        agregarColumnaSiFalta(db, "reputacionBonus", "INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** 6 -> 7: guarda las cuadrillas y sus obras sin borrar las partidas existentes. */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        agregarColumnaSiFalta(db, "rivalJson", "TEXT NOT NULL DEFAULT ''")
+        agregarColumnaSiFalta(db, "reputacionBonus", "INTEGER NOT NULL DEFAULT 0")
+        agregarColumnaSiFalta(db, "obrasJson", "TEXT NOT NULL DEFAULT ''")
     }
 }
