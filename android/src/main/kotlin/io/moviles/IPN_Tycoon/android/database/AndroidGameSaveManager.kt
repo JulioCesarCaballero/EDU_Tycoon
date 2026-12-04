@@ -65,6 +65,7 @@ class AndroidGameSaveManager(
                     GameState.nombreEscuela  = entity.nombreEscuela
                     GameState.alumnosTotales = entity.alumnosTotales
                     GameState.reputacionBonus = 0  // aún no se guarda en Room
+                    io.moviles.IPN_Tycoon.engine.CoinHistoryManager.reiniciar(entity.dinero)
                     deserializarEdificios(entity.edificiosJson)
                     Gdx.app.postRunnable { onDone(true) }
                 } else {
