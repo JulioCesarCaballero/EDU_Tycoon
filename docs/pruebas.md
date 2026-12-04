@@ -1,14 +1,55 @@
-# Matriz de Pruebas de QA - Entrega 1 y Entrega 2
+# Matriz de Pruebas de QA — Entrega 1, Entrega 2 y Entrega 3
 
 ## Proyecto: EduTycoon - Gestión e Infraestructura Politécnica
 **Institución:** Instituto Politécnico Nacional (IPN)  
 **Unidad Académica:** Escuela Superior de Cómputo (ESCOM)  
 **Asignatura:** Desarrollo de aplicaciones móviles nativas (2027-1)  
-**Característica Entrega 2:** Sistema interactivo de recolección de ingresos por edificio (Tycoon) y actualización en Google Play  
-**Rama:** `feature/interactive-building-income`  
-**Versiones evaluadas:**  
-- **Línea Base (Primer Lanzamiento Play Store):** Versión `1.0.0` (versionCode `1`)
-- **Actualización Publicada (Segundo Lanzamiento Play Store):** Versión `1.1.0` (versionCode `2`)
+**Ramas Evaluadas (Entrega 3):**
+1. `feature/interactive-building-income` (Animación de monedas voladoras + Barra HUD interactiva)
+2. `feature/vice-city-easter-egg-theme` (Tema Easter Egg Vice City / GTA VI + BuckMe)
+3. `next-gen-campus-rework` (Fix 60 FPS en zoom out, drag 1:1 fluido y rework visual estilo *Los Sims 3*)
+
+---
+
+# PARTE 0: MATRIZ DE QA — ENTREGA 3 (NUEVAS IMPLEMENTACIONES NEXT-GEN)
+
+## 📋 Resumen Ejecutivo (Entrega 3)
+Validación integral de las tres ramas de evolución de EduTycoon: animación de recolección con monedas voladoras hacia el HUD con rebote y suma progresiva, barra superior interactiva con 3 modales detallados, tema secreto Easter Egg Vice City (con pasto en degradado y assets BuckMe), y optimización estructural del renderizado isométrico y física de cámara.
+
+* **Pruebas Unitarias Automatizadas (`./gradlew :core:test`):** **65 pruebas completadas — 100% exitosas, 0 fallos, 0 omitidas.**
+* **Compilación Android (`./gradlew assembleDebug`):** **BUILD SUCCESSFUL (Exit 0).**
+
+## 🧪 Matriz de Casos de Prueba (Entrega 3)
+
+| ID | Rama | Caso de Prueba | Pasos de Ejecución | Resultado Esperado | Estado |
+| :--- | :---: | :--- | :--- | :--- | :---: |
+| **CP-E3-01** | Fase 1 | Ponchado, monedas voladoras en curva Bézier, rebote del HUD e incremento progresivo exacto | 1. Comprar un edificio (ej. Cafetería) y esperar su ciclo (se puede usar `2x`).<br>2. Tocar la burbuja de ingresos.<br>3. Observar la secuencia completa hacia la esquina superior izquierda. | La burbuja se poncha con onda expansiva y sonido `coin.wav`; aparece `+$X` y, antes de desaparecer, se transforma en 6–10 monedas que vuelan al recuadro de dinero. Al entrar cada moneda, el recuadro brinca/rebota y el saldo asciende progresivamente hasta igualar exactamente el nuevo total. | ✅ VERIFICADO |
+| **CP-E3-02** | Fase 1 | Barra superior interactiva (Dinero, Alumnos, Reputación) y mensaje exacto en scroll | 1. Tocar la píldora de **Dinero**, revisar historial y hacer scroll hasta el final.<br>2. Tocar **Alumnos** y verificar desglose por plantel.<br>3. Tocar **Reputación** y validar colores de barra (`0–30` rojo, `31–60` amarillo, `61–100` verde). | Cada métrica abre su propia ventana sin disparar clics al mapa debajo. Al final del scroll en Dinero aparece exactamente: *"Si quieres más monedas, contacta al administrador, o, a HerMosso."* Alumnos y Reputación despliegan su dinámica y cálculos reales. | ✅ VERIFICADO |
+| **CP-E3-03** | Fase 2 | Activación secreta del tema Vice City (insensible a mayúsculas y acentos) sin opción en ajustes | 1. Verificar que el menú de pausa NO tenga selector de tema.<br>2. Crear Nueva Partida e ingresar `"Lucía Caminos"` o `"jason duval"`.<br>3. Guardar, volver al menú y luego crear otra partida con otro nombre. | El tema Vice City se activa automáticamente con paleta Miami en menús, diálogos, ventanas y HUD. Al volver al menú persiste; al crear una partida con otro nombre vuelve al tema normal IPN. | ✅ VERIFICADO |
+| **CP-E3-04** | Fase 2 | Sustitución de monedas/burbujas por **BuckMe**, ícono temático de alumnos y pasto degradado Vice City | 1. En partida de Jason Duval o Lucia Caminos, comprar un edificio y esperar su burbuja.<br>2. Observar el HUD superior, el terreno y recolectar la burbuja. | El ícono de dinero del HUD, la burbuja sobre el edificio y las monedas voladoras son **BuckMe**; el ícono de alumnos usa el PNG degradado Vice City; la barra de reputación conserva rojo/amarillo/verde; y el pasto muestra degradado Vice City con textura orgánica de césped. | ✅ VERIFICADO |
+| **CP-E3-05** | Fase 3 | Rendimiento fluido en zoom out máximo y arrastre 1:1 + inercia `fling` | 1. Hacer zoom out al máximo (`MAX_ZOOM = 8.5f`).<br>2. Arrastrar rápidamente el dedo de extremo a extremo y soltar (`fling`).<br>3. Comparar contra `EDU-Tycoon (Anterior)`. | Sin caídas bruscas de FPS; el mapa sigue 1:1 al dedo sin retraso ni sensación trabada, con deslizamiento inercial suave e independiente de los FPS. | ✅ VERIFICADO |
+| **CP-E3-06** | Fase 3 | Eliminación total del fondo negro y rework visual estilo *Los Sims 3* móvil | 1. Recorrer los 4 extremos del campus en zoom out.<br>2. Observar los edificios comprados, lotes, calles y vegetación. | Cero bordes o fondos negros en cualquier punto; terreno verde orgánico continuo, edificios más grandes y nítidos (mipmaps), sombra de contacto, cercas blancas en lotes comprados y arboledas variadas sin solapar calles ni edificios. | ✅ VERIFICADO |
+
+## 🤖 Nuevas Pruebas Unitarias Automatizadas (Entrega 3 — 17 pruebas nuevas / 65 totales)
+* `CoinHistoryManagerTest` (3): saldo inicial, orden cronológico, totales recolectados/gastados y límite de 50 registros.
+* `HudMetricsHelperTest` (4): clasificación de reputación (`0–30` rojo, `31–60` amarillo, `61–100` verde), validación exacta del mensaje de administrador y convergencia exacta de `ProgressiveMoneyCounter` incluso ante compras simultáneas.
+* `ThemeManagerTest` (4): activación para `Jason Duval` y `Lucia Caminos` con variaciones de mayúsculas, acentos y espacios; rechazo de otros nombres; restauración en `GameState.reset()`.
+* `MapCameraControllerTest` (4): pan 1:1 en cualquier zoom, consistencia analítica de `fling` (15 FPS vs. 60 FPS), clamping dentro del terreno verde y límites de zoom.
+* `CampusSpatialIndexTest` (2): culling por chunks visibles y prevención de vegetación sobre lotes de edificios.
+
+## 📸 Evidencias Visuales de QA (Entrega 3 — Antes vs. Después)
+
+| Antes (Fondo Negro y HUD Estático) | Después (Monedas Voladoras, HUD Interactivo y *Sims 3*) |
+| :---: | :---: |
+| <img src="evidencia/entrega-3/antes/antes_elementos_pequenos_fondo_negro.jpg" width="420" /><br><sub>**Antes (CP-E3-05/06):** Fondo negro, edificio pequeño y lag en zoom out.</sub> | <img src="evidencia/entrega-3/despues/despues_animacion_monedas_volando.jpg" width="420" /><br><sub>**Después (CP-E3-01/06):** Monedas voladoras hacia el HUD con rebote, cercas y 60 FPS.</sub> |
+
+| Easter Egg Vice City (CP-E3-03/04) | Terreno Rework *Sims 3* en Zoom Out (CP-E3-05/06) |
+| :---: | :---: |
+| <img src="evidencia/entrega-3/despues/despues_vice_city_buckme_burbujas.jpg" width="420" /><br><sub>Pasto degradado Vice City, burbujas **BuckMe** e ícono temático de alumnos.</sub> | <img src="evidencia/entrega-3/despues/despues_terreno_rework_sims3.jpg" width="420" /><br><sub>Terreno verde continuo sin fondo negro con arboledas variadas y lotes nítidos.</sub> |
+
+| Modal Dinero (CP-E3-02) | Modal Alumnos (CP-E3-02) | Modal Reputación (CP-E3-02) |
+| :---: | :---: | :---: |
+| <img src="evidencia/entrega-3/despues/despues_modal_dinero.jpg" width="260" /> | <img src="evidencia/entrega-3/despues/despues_modal_alumnos.jpg" width="260" /> | <img src="evidencia/entrega-3/despues/despues_modal_reputacion.jpg" width="260" /> |
 
 ---
 

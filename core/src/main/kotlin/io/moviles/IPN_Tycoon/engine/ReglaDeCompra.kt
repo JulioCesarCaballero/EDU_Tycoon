@@ -53,8 +53,18 @@ object ReglaDeCompra {
             if (!propiedad.comprada) {
                 propiedad.comprada = true
                 propiedad.nivel = 1
+                CoinHistoryManager.registrar(
+                    concepto = "Compra: ${propiedad.nombre}",
+                    monto = -resultado.costo,
+                    tipo = TipoMovimientoMoneda.COMPRA
+                )
             } else {
                 propiedad.nivel++
+                CoinHistoryManager.registrar(
+                    concepto = "Mejora Nvl ${propiedad.nivel}: ${propiedad.nombre}",
+                    monto = -resultado.costo,
+                    tipo = TipoMovimientoMoneda.MEJORA
+                )
             }
         }
         return resultado

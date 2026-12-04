@@ -69,6 +69,8 @@ class AndroidGameSaveManager(
                     GameState.nombreEscuela  = entity.nombreEscuela
                     GameState.alumnosTotales = entity.alumnosTotales
                     GameState.reputacionBonus = 0  // aún no se guarda en Room
+                    io.moviles.IPN_Tycoon.engine.CoinHistoryManager.reiniciar(entity.dinero)
+                    io.moviles.IPN_Tycoon.theme.ThemeManager.aplicarSegunNombreJugador(entity.nombreJugador)
                     deserializarEdificios(entity.edificiosJson)
                     // Las cuadrillas siguieron trabajando mientras la partida estuvo cerrada
                     GestorCuadrillas.restaurar(entity.obrasJson)
