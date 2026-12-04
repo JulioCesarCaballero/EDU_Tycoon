@@ -12,6 +12,7 @@ import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.utils.Disposable
 import io.moviles.IPN_Tycoon.Propiedad
 import io.moviles.IPN_Tycoon.PropiedadRepository
+import io.moviles.IPN_Tycoon.theme.ThemeManager
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -67,6 +68,8 @@ class OptimizedCampusRenderer(
 
     // Texturas generadas proceduralmente con mipmaps para rendimiento y estilo Sims 3
     private val grassTexture: Texture
+    private val viceGrassGradientTexture: Texture
+    private val grassDetailOverlayTexture: Texture
     private val sceneryAtlasTexture: Texture
     private val shadowTexture: Texture
     private val linePixelTexture: Texture
@@ -79,6 +82,8 @@ class OptimizedCampusRenderer(
 
     init {
         grassTexture = crearTexturaCespedSims()
+        viceGrassGradientTexture = crearTexturaDegradadoViceCity()
+        grassDetailOverlayTexture = crearTexturaDetallePastoOverlay()
         sceneryAtlasTexture = crearAtlasVegetacionSims()
         shadowTexture = crearTexturaSombraSuave()
         linePixelTexture = crearTexturaLinea()
@@ -101,21 +106,47 @@ class OptimizedCampusRenderer(
      * Dibuja terreno verde expandido, lotes estilo Sims 3, calles y vegetación de fondo.
      */
     fun renderGroundAndRoads(batch: Batch, visibleRect: Rectangle) {
-        // 1. Terreno verde ampliado continuo (1 solo draw call con textura repetida)
+        // 1. Terreno ampliado continuo (pasto verde Sims 3 o degradado Vice City con textura de pasto)
         batch.color = Color.WHITE
-        val uRepeat = (TERRAIN_MAX_X - TERRAIN_MIN_X) / GRASS_TILE_WORLD_SIZE
-        val vRepeat = (TERRAIN_MAX_Y - TERRAIN_MIN_Y) / GRASS_TILE_WORLD_SIZE
-        batch.draw(
-            grassTexture,
-            TERRAIN_MIN_X,
-            TERRAIN_MIN_Y,
-            TERRAIN_MAX_X - TERRAIN_MIN_X,
-            TERRAIN_MAX_Y - TERRAIN_MIN_Y,
-            0f,
-            0f,
-            uRepeat,
-            vRepeat
-        )
+        val terrainW = TERRAIN_MAX_X - TERRAIN_MIN_X
+        val terrainH = TERRAIN_MAX_Y - TERRAIN_MIN_Y
+        val uRepeat = terrainW / GRASS_TILE_WORLD_SIZE
+        val vRepeat = terrainH / GRASS_TILE_WORLD_SIZE
+
+        if (ThemeManager.isViceCity) {
+            // Capa A: Degradado Vice City continuo a lo largo del campus (1 draw call)
+            batch.draw(
+                viceGrassGradientTexture,
+                TERRAIN_MIN_X,
+                TERRAIN_MIN_Y,
+                terrainW,
+                terrainH
+            )
+            // Capa B: Textura orgánica tileable de mechones/franjas de pasto encima (1 draw call)
+            batch.draw(
+                grassDetailOverlayTexture,
+                TERRAIN_MIN_X,
+                TERRAIN_MIN_Y,
+                terrainW,
+                terrainH,
+                0f,
+                0f,
+                uRepeat,
+                vRepeat
+            )
+        } else {
+            batch.draw(
+                grassTexture,
+                TERRAIN_MIN_X,
+                TERRAIN_MIN_Y,
+                terrainW,
+                terrainH,
+                0f,
+                0f,
+                uRepeat,
+                vRepeat
+            )
+        }
 
         // 2. Lotes comprables (césped recortado + borde/cerca blanca estilo Sims 3)
         renderizarLotes(batch, visibleRect)
@@ -145,7 +176,11 @@ class OptimizedCampusRenderer(
     fun renderBuildingShadow(batch: Batch, centerX: Float, baseY: Float, renderW: Float, renderH: Float) {
         val sw = renderW * 0.92f
         val sh = renderH * 0.34f
-        tempColor.set(0.05f, 0.14f, 0.04f, 0.38f)
+        if (ThemeManager.isViceCity) {
+            tempColor.set(0.05f, 0.01f, 0.13f, 0.42f)
+        } else {
+            tempColor.set(0.05f, 0.14f, 0.04f, 0.38f)
+        }
         batch.color = tempColor
         batch.draw(shadowTexture, centerX - sw * 0.5f, baseY - sh * 0.22f, sw, sh)
         batch.color = Color.WHITE
@@ -190,24 +225,38 @@ class OptimizedCampusRenderer(
             val cy = (lot.topY + lot.bottomY) * 0.5f
             val lotW = (lot.rightX - lot.leftX) * 0.88f
             val lotH = (lot.topY - lot.bottomY) * 0.88f
-            tempColor.set(
-                if (comprada) 0.52f else 0.48f,
-                if (comprada) 0.82f else 0.78f,
-                if (comprada) 0.30f else 0.26f,
-                if (comprada) 0.35f else 0.22f
-            )
+            val isVice = ThemeManager.isViceCity
+            if (isVice) {
+                tempColor.set(
+                    if (comprada) 0.96f else 0.79f,
+                    if (comprada) 0.52f else 0.22f,
+                    if (comprada) 0.58f else 0.62f,
+                    if (comprada) 0.26f else 0.18f
+                )
+            } else {
+                tempColor.set(
+                    if (comprada) 0.52f else 0.48f,
+                    if (comprada) 0.82f else 0.78f,
+                    if (comprada) 0.30f else 0.26f,
+                    if (comprada) 0.35f else 0.22f
+                )
+            }
             batch.color = tempColor
             batch.draw(lotTurfTexture, cx - lotW * 0.5f, cy - lotH * 0.5f, lotW, lotH)
 
             // Perímetro del lote: cerca blanca brillante si está comprado (estilo Sims 3),
-            // o borde de parcela crema/verde suave si está disponible para comprar.
+            // o borde de parcela suave si está disponible para comprar.
             if (comprada) {
                 dibujarCercaBlancaSims(batch, lot.topX, lot.topY, lot.rightX, lot.rightY)
                 dibujarCercaBlancaSims(batch, lot.rightX, lot.rightY, lot.bottomX, lot.bottomY)
                 dibujarCercaBlancaSims(batch, lot.bottomX, lot.bottomY, lot.leftX, lot.leftY)
                 dibujarCercaBlancaSims(batch, lot.leftX, lot.leftY, lot.topX, lot.topY)
             } else {
-                tempColor.set(0.95f, 0.98f, 0.82f, 0.55f)
+                if (isVice) {
+                    tempColor.set(0.0f, 0.82f, 1.0f, 0.58f)
+                } else {
+                    tempColor.set(0.95f, 0.98f, 0.82f, 0.55f)
+                }
                 batch.color = tempColor
                 dibujarSegmento(batch, lot.topX, lot.topY, lot.rightX, lot.rightY, 24f)
                 dibujarSegmento(batch, lot.rightX, lot.rightY, lot.bottomX, lot.bottomY, 24f)
@@ -441,6 +490,101 @@ class OptimizedCampusRenderer(
         return tex
     }
 
+    /**
+     * Genera un degradado diagonal suave con la paleta oficial GTA VI / Vice City
+     * (Deep Violet -> Purple -> Magenta -> Coral Pink -> Miami Peach -> Warm Yellow)
+     * para bañar el terreno cuando el Easter Egg está activo.
+     */
+    private fun crearTexturaDegradadoViceCity(): Texture {
+        val size = 256
+        val pixmap = Pixmap(size, size, Pixmap.Format.RGBA8888)
+        val p = ThemeManager.VICE_CITY_PALETTE
+        val stops = arrayOf(
+            0.00f to Color.valueOf(p.deepViolet),
+            0.22f to Color.valueOf(p.neonPurple),
+            0.46f to Color.valueOf(p.magenta),
+            0.68f to Color.valueOf(p.coralPink),
+            0.85f to Color.valueOf(p.miamiPeach),
+            1.00f to Color.valueOf(p.warmYellow)
+        )
+        val tmp = Color()
+
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                // Degradado diagonal desde esquina superior izquierda (violeta) a inferior derecha (durazno/oro)
+                val nx = x.toFloat() / (size - 1)
+                val ny = y.toFloat() / (size - 1)
+                val t = (nx * 0.55f + ny * 0.45f).coerceIn(0f, 1f)
+
+                var idx = 0
+                while (idx < stops.size - 2 && t > stops[idx + 1].first) {
+                    idx++
+                }
+                val (t0, c0) = stops[idx]
+                val (t1, c1) = stops[idx + 1]
+                val localT = ((t - t0) / (t1 - t0)).coerceIn(0f, 1f)
+                tmp.set(c0).lerp(c1, localT)
+                pixmap.setColor(tmp)
+                pixmap.drawPixel(x, y)
+            }
+        }
+
+        val tex = Texture(pixmap).apply {
+            setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+        }
+        pixmap.dispose()
+        return tex
+    }
+
+    /**
+     * Textura semitransparente y repetible de relieve/mechones de pasto orgánico
+     * que se superpone sobre el degradado Vice City para conservar el aspecto táctil de césped.
+     */
+    private fun crearTexturaDetallePastoOverlay(): Texture {
+        val size = 256
+        val pixmap = Pixmap(size, size, Pixmap.Format.RGBA8888)
+        val rng = Random(42L)
+
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val wave = sin((x + y) * (2.0 * Math.PI / size)).toFloat() * 0.5f +
+                    cos((x - y) * (4.0 * Math.PI / size)).toFloat() * 0.35f
+                val noise = (rng.nextFloat() - 0.5f) * 0.9f
+                val v = wave + noise
+                if (v >= 0f) {
+                    // Destellos claros de hojas de pasto
+                    pixmap.setColor(1f, 0.92f, 0.98f, (v * 0.14f).coerceIn(0f, 0.22f))
+                } else {
+                    // Sombras suaves de relieve de pasto en tono violeta profundo
+                    pixmap.setColor(0.10f, 0.02f, 0.18f, (-v * 0.18f).coerceIn(0f, 0.26f))
+                }
+                pixmap.drawPixel(x, y)
+            }
+        }
+
+        // Mechones finos de césped repetibles
+        for (i in 0 until 320) {
+            val px = rng.nextInt(size)
+            val py = rng.nextInt(size)
+            val bright = rng.nextBoolean()
+            pixmap.setColor(
+                if (bright) Color(1f, 0.88f, 0.72f, 0.30f)
+                else Color(0.16f, 0.03f, 0.28f, 0.34f)
+            )
+            pixmap.drawPixel(px, py)
+            pixmap.drawPixel((px + 1) % size, py)
+            pixmap.drawPixel(px, (py + 1) % size)
+            pixmap.drawPixel((px + 1) % size, (py + 2) % size)
+        }
+
+        val tex = Texture(pixmap, true).apply {
+            setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat)
+            setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
+        }
+        pixmap.dispose()
+        return tex
+    }
+
     private fun crearAtlasVegetacionSims(): Texture {
         val pixmap = Pixmap(512, 160, Pixmap.Format.RGBA8888)
         pixmap.blending = Pixmap.Blending.SourceOver
@@ -581,6 +725,8 @@ class OptimizedCampusRenderer(
 
     override fun dispose() {
         grassTexture.dispose()
+        viceGrassGradientTexture.dispose()
+        grassDetailOverlayTexture.dispose()
         sceneryAtlasTexture.dispose()
         shadowTexture.dispose()
         linePixelTexture.dispose()

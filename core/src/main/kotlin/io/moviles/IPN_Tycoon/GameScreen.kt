@@ -810,8 +810,12 @@ class GameScreen(game: Main) : BaseScreen(game) {
     // ── Render ────────────────────────────────────────────────────────
     override fun render(delta: Float) {
         if (modoCarga) {
-            // Color base verde césped (elimina por completo cualquier franja o fondo negro)
-            clearScreen(0.37f, 0.63f, 0.19f, 1f)
+            // Color base acorde al tema activo (elimina por completo cualquier franja o fondo negro)
+            if (ThemeManager.isViceCity) {
+                clearScreen(0.23f, 0.08f, 0.42f, 1f)
+            } else {
+                clearScreen(0.37f, 0.63f, 0.19f, 1f)
+            }
             actualizarCamara(delta) // También llama updateScreenRect()
             renderizarMundo(delta)
             actualizarCicloDeJuego(delta)
