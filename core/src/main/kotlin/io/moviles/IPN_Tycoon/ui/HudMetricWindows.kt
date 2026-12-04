@@ -136,6 +136,7 @@ class MoneyInfoWindow : VisWindow("  Monedas y Finanzas") {
     }
 
     fun show(stage: Stage) {
+        io.moviles.IPN_Tycoon.theme.ViceThemeUi.estilizarVentana(this)
         stage.addActor(this)
         centerWindow()
     }
@@ -223,6 +224,7 @@ class StudentsInfoWindow : VisWindow("  Matrícula y Alumnos") {
     }
 
     fun show(stage: Stage) {
+        io.moviles.IPN_Tycoon.theme.ViceThemeUi.estilizarVentana(this)
         stage.addActor(this)
         centerWindow()
     }
@@ -339,6 +341,7 @@ class ReputationInfoWindow(
     }
 
     fun show(stage: Stage) {
+        io.moviles.IPN_Tycoon.theme.ViceThemeUi.estilizarVentana(this)
         stage.addActor(this)
         centerWindow()
     }

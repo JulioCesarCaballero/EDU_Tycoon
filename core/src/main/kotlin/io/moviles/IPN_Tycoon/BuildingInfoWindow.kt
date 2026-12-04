@@ -137,6 +137,7 @@ class BuildingInfoWindow(
         }).pad(16f)
 
         if (nivelRival == 0) actualizarEstado()
+        io.moviles.IPN_Tycoon.theme.ViceThemeUi.estilizarVentana(this)
         pack()
         centerWindow()
     }

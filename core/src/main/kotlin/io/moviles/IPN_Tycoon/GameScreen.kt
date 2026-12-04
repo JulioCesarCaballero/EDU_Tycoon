@@ -53,6 +53,8 @@ import io.moviles.IPN_Tycoon.rival.MercadoAlumnos
 import io.moviles.IPN_Tycoon.rival.RivalAccion
 import io.moviles.IPN_Tycoon.rival.RivalAgent
 import io.moviles.IPN_Tycoon.rival.RivalState
+import io.moviles.IPN_Tycoon.theme.ThemeManager
+import io.moviles.IPN_Tycoon.theme.ViceThemeUi
 import io.moviles.IPN_Tycoon.ui.CoinCollectionAnimator
 import io.moviles.IPN_Tycoon.ui.MoneyInfoWindow
 import io.moviles.IPN_Tycoon.ui.ReputationInfoWindow
@@ -383,6 +385,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
             }
             backgroundImage?.setFillParent(true)
         }
+        backgroundImage?.drawable = com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable(
+            if (ThemeManager.isViceCity) ViceThemeUi.getViceGradientTexture() else backgroundTexture
+        )
 
         stage.clear()
 
@@ -411,6 +416,13 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 actor.alTerminarNombre = { nombre ->
                     GameState.nombreJugador = nombre
                     actor.variables["nombre"] = nombre
+                    ThemeManager.aplicarSegunNombreJugador(nombre)
+                    actor.aplicarTemaActual()
+                    if (ThemeManager.isViceCity) {
+                        backgroundImage?.drawable = com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable(
+                            ViceThemeUi.getViceGradientTexture()
+                        )
+                    }
                 }
                 actor.alTerminarEscuela = { escuela ->
                     GameState.nombreEscuela = escuela
@@ -685,6 +697,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private fun abrirVentanaHUD(ventana: VisWindow) {
         if (decisionWindow != null) return
         cerrarVentanasAbiertas()
+        io.moviles.IPN_Tycoon.theme.ViceThemeUi.estilizarVentana(ventana)
         activeHudWindow = ventana
         stage.addActor(ventana)
         ventana.centerWindow()
@@ -693,10 +706,15 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private fun setupHUD() {
         val skin    = Scene2DSkin.defaultSkin
         val font    = skin.getFont("default-font")
-        val toastBg = skin.newDrawable("white", Color(0f, 0f, 0f, 0.72f))
+        val isVice  = ThemeManager.isViceCity
+        val p       = ThemeManager.palette
+        val toastBg = skin.newDrawable(
+            "white",
+            if (isVice) ViceThemeUi.colorOf(p.deepViolet, 0.88f) else Color(0f, 0f, 0f, 0.72f)
+        )
 
-        toastLine1 = Label("", Label.LabelStyle(font, Color.GREEN))
-        toastLine2 = Label("", Label.LabelStyle(font, Color.CYAN))
+        toastLine1 = Label("", Label.LabelStyle(font, if (isVice) ViceThemeUi.colorOf(p.warmYellow) else Color.GREEN))
+        toastLine2 = Label("", Label.LabelStyle(font, if (isVice) ViceThemeUi.colorOf(p.viceBlue) else Color.CYAN))
 
         val sw = stage.width
         val sh = stage.height
@@ -715,7 +733,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
         eventTituloLabel = Label("", Label.LabelStyle(font, Color.WHITE))
         eventEfectoLabel = Label("", Label.LabelStyle(font, Color.WHITE))
-        val eventBg = skin.newDrawable("white", Color(0.1f, 0.05f, 0.2f, 0.85f))
+        val eventBg = skin.newDrawable(
+            "white",
+            if (isVice) ViceThemeUi.colorOf(p.oceanBlack, 0.90f) else Color(0.1f, 0.05f, 0.2f, 0.85f)
+        )
         eventTable = Table().apply {
             background = eventBg
             pad(10f, 18f, 10f, 18f)
@@ -752,6 +773,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
             onToggleSpeed = { cycleTimeController.alternarVelocidad() }
         )
         topHudBar = hudBar
+        ViceThemeUi.aplicarAHudYMonedas(hudBar, coinAnimator, bubbleTexture)
 
         val hudTable = Table().apply {
             setFillParent(true)
@@ -763,6 +785,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
             add(scene2d.image(menuIconTexture) {
                 setScaling(Scaling.fit)
                 setAlign(Align.center)
+                if (isVice) color = ViceThemeUi.colorOf(p.coralPink)
                 addListener(object : ClickListener() {
                     override fun clicked(event: InputEvent?, x: Float, y: Float) {
                         cerrarVentanasAbiertas()
@@ -882,7 +905,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 }
 
                 // PASO C: Textos (la fuente mantiene el color internamente)
-                worldFont.color = Color.GOLD
+                worldFont.color = if (ThemeManager.isViceCity) ViceThemeUi.colorOf(ThemeManager.palette.warmYellow) else Color.GOLD
                 for (entry in renderEntries) {
                     if (entry.propiedad.comprada || RivalState.posee(entry.propiedad.id)) continue
                     val layout = entry.nameLayout ?: continue
@@ -927,7 +950,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
                 val labelX = bubblePos.x - bubbleLabelLayout.width / 2f
                 val labelY = drawBY - 12f
-                worldFont.color = Color.GREEN
+                worldFont.color = if (ThemeManager.isViceCity) ViceThemeUi.colorOf(ThemeManager.palette.viceBlue) else Color.GREEN
                 worldFont.draw(r.batch, bubbleLabelLayout, labelX, labelY)
             }
 

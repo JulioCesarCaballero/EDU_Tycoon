@@ -77,6 +77,7 @@ class AndroidGameSaveManager(
                 if (entity != null) {
                     aplicarPartida(entity)
                     io.moviles.IPN_Tycoon.engine.CoinHistoryManager.reiniciar(entity.dinero)
+                    io.moviles.IPN_Tycoon.theme.ThemeManager.aplicarSegunNombreJugador(entity.nombreJugador)
                 }
                 onDone(entity != null)
             }
