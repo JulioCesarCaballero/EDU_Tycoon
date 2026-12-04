@@ -18,5 +18,6 @@ data class EscuelaEntity(
     val edificiosJson: String  = "",
     val ciclosJugados: Int     = 0,
     val alumnosTotales: Int    = 0,
-    val fechaGuardado: Long    = System.currentTimeMillis()
+    val fechaGuardado: Long    = System.currentTimeMillis(),
+    val obrasJson: String      = ""   // cuadrillas y obras, ver GestorCuadrillas.exportar()
 )

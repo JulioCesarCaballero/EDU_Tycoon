@@ -59,5 +59,6 @@ object GameState {
         alumnosTotales = 0
         reputacionBonus = 0
         io.moviles.IPN_Tycoon.engine.BuildingIncomeManager.reiniciar()
+        io.moviles.IPN_Tycoon.engine.GestorCuadrillas.reiniciar()
     }
 }

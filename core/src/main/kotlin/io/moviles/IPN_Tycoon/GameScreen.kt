@@ -42,6 +42,13 @@ import io.moviles.IPN_Tycoon.engine.EventEngine
 import io.moviles.IPN_Tycoon.engine.EventoEfecto
 import io.moviles.IPN_Tycoon.engine.GameCycleEngine
 import io.moviles.IPN_Tycoon.engine.GameEvent
+import io.moviles.IPN_Tycoon.engine.FantasmasEncimados
+import io.moviles.IPN_Tycoon.engine.GestorCuadrillas
+import io.moviles.IPN_Tycoon.engine.TiemposDeObra
+import io.moviles.IPN_Tycoon.engine.Trabajo
+import com.kotcrab.vis.ui.widget.VisWindow
+import io.moviles.IPN_Tycoon.engine.GestorObras
+import io.moviles.IPN_Tycoon.engine.VistaMapa
 import io.moviles.IPN_Tycoon.engine.OpcionDecision
 import io.moviles.IPN_Tycoon.engine.VelocidadCiclo
 import ktx.actors.onChange
@@ -68,7 +75,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private val cycleTimeController = CycleTimeController(cycleDuration)
 
     // ── Ajustes de Optimización ──────────────────────────────────────
-    private val maxZoom                = 7.0f
+    /** Depende de la pantalla: permite alejarse hasta ver el terreno completo. */
+    private var maxZoom                = VistaMapa.ZOOM_NORMAL
     private val maxZoomForLabels       = 4.0f
     private val maxZoomForFullBuildings = 5.8f
 
@@ -100,6 +108,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
         map?.let { IsometricTiledMapRenderer(it) }
     }
 
+    private val mapaLejano: MapaLejano? by lazy { map?.let { MapaLejano(it) } }
+
     private val layerIndicesToRender: IntArray by lazy {
         val m = map ?: return@lazy intArrayOf()
         (0 until m.layers.count)
@@ -114,6 +124,17 @@ class GameScreen(game: Main) : BaseScreen(game) {
         position.set(-436f, 1360f, 0f)
     }
     private var initialZoom = 5f
+    private val tempCamara = Vector3()
+    private val tempCentro = Vector3()
+    /** Para la transparencia de los fantasmas, un edificio en obra cuenta como comprado. */
+    private val estaComprado: (String) -> Boolean = {
+        PropiedadRepository.getPropiedad(it)?.comprada == true || GestorCuadrillas.estaActivo(it)
+    }
+    private val distanciaALaCamara: (String) -> Float = { id ->
+        val entry = renderEntries.firstOrNull { it.propiedad.id == id }
+        if (entry == null) Float.MAX_VALUE / 4f
+        else Vector2.dst(camera.position.x, camera.position.y, entry.bWorldX, entry.bWorldY + entry.propiedad.renderH / 2f)
+    }
     private val targetCameraPos = Vector3(-436f, 1360f, 0f)
 
     // ── OPTIMIZACIÓN: Screen-space rect para culling 2D barato ────────
@@ -158,9 +179,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
     // OPTIMIZACIÓN: Pre-resolvemos la textura en BuildingRenderInfo para
     // no llamar a getBuildingTexture() cada frame (evita hashmap lookup + lambda)
-    private fun getBuildingTexture(propiedad: Propiedad): Texture? {
+    private fun getBuildingTexture(propiedad: Propiedad, nivel: Int = propiedad.nivel): Texture? {
         val prefix = propiedad.texturePrefix ?: return null
-        val key    = "${prefix}lvl${propiedad.nivel}"
+        // Un edificio sin comprar usa el dibujo de nivel 1 para mostrarse como fantasma
+        val key    = "${prefix}lvl${nivel.coerceAtLeast(1)}"
         // getOrPut con valor ya computado evita la lambda en cache hit
         val cached = buildingTextureCache[key]
         if (cached != null) return cached
@@ -192,9 +214,16 @@ class GameScreen(game: Main) : BaseScreen(game) {
         tex.apply { setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear) }
     }
 
+    // ── Obras: construcción por bloques ───────────────────────────────
+    private val obraRenderer = ObraRenderer()
+
     // ── Diálogo ───────────────────────────────────────────────────────
     private var dialogoActor: DialogoActor? = null
-    private var currentInfoWindow: BuildingInfoWindow? = null
+    private var currentInfoWindow: VisWindow? = null
+    private var botonObras: TextButton? = null
+    /** Obras sin dibujo propio, para no reintentar su animación en cada cuadro. */
+    private val sinAnimacion = mutableSetOf<String>()
+    private var momentoDePausa = 0L
     private val backgroundTexture: Texture by lazy {
         Texture("background.png".toInternalFile()).apply {
             setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
@@ -462,6 +491,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
         decisionWindow = null
         decisionEngine.reset()
 
+        // Una obra que se quedó a medias aparece terminada
+        terminarObras()
+
         val multiplexer = InputMultiplexer()
         multiplexer.addProcessor(stage)
 
@@ -514,14 +546,17 @@ class GameScreen(game: Main) : BaseScreen(game) {
                             val rawName   = obj.name ?: ""
                             val propId    = puntosAPropiedad[rawName] ?: rawName
                             val propiedad = PropiedadRepository.getPropiedad(propId) ?: return false
-
-                            currentInfoWindow = BuildingInfoWindow(propiedad) {
-                                // Invalidar HUD y refrescar la textura cacheada del entry
-                                hudDirty = true
-                                invalidateRenderEntry(propId)
-                                Gdx.app.log("GAME", "${propiedad.nombre} → nivel ${propiedad.nivel}")
+                            // Con una obra encargada se abre su detalle en lugar de la ficha
+                            if (GestorCuadrillas.trabajo(propiedad.id) != null) {
+                                abrirObra(propiedad.id)
+                                return true
                             }
-                            currentInfoWindow?.show(stage)
+                            // La animación de cierre todavía está corriendo
+                            if (GestorObras.obra(propiedad.id) != null) return true
+
+                            val ficha = BuildingInfoWindow(propiedad) { alCambiarObras() }
+                            currentInfoWindow = ficha
+                            ficha.show(stage)
                             return true
                         }
                     }
@@ -530,7 +565,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
             }
 
             override fun pan(x: Float, y: Float, deltaX: Float, deltaY: Float): Boolean {
-                targetCameraPos.add(-deltaX * camera.zoom, deltaY * camera.zoom, 0f)
+                // Con el terreno completo a la vista no hay a dónde moverse
+                if (VistaMapa.mezclaCentro(camera.zoom, maxZoom) < 0.99f) {
+                    targetCameraPos.add(-deltaX * camera.zoom, deltaY * camera.zoom, 0f)
+                }
                 return true
             }
 
@@ -548,6 +586,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
         prepararRenderEntries()
         setupHUD()
+        sincronizarObras()
     }
 
     /**
@@ -558,6 +597,95 @@ class GameScreen(game: Main) : BaseScreen(game) {
         renderEntries.find { it.propiedad.id == propId }?.let { entry ->
             entry.cachedTex = getBuildingTexture(entry.propiedad)
         }
+    }
+
+    // ── Obras y cuadrillas ───────────────────────────────────────────
+
+    /** Arranca la animación de las obras en curso que aún no la tengan y las pone al día. */
+    private fun sincronizarObras() {
+        GestorCuadrillas.activos.forEach { trabajo ->
+            if (GestorObras.obra(trabajo.propiedadId) == null && trabajo.propiedadId !in sinAnimacion) {
+                iniciarObra(trabajo)
+            }
+            GestorObras.obra(trabajo.propiedadId)?.sincronizar(trabajo.transcurrido, trabajo.duracion)
+        }
+    }
+
+    private fun iniciarObra(trabajo: Trabajo) {
+        val entry = renderEntries.find { it.propiedad.id == trabajo.propiedadId } ?: return
+        val destino = getBuildingTexture(entry.propiedad, trabajo.nivelDestino)
+        obraRenderer.iniciar(entry.propiedad, destino, entry.cachedTex, trabajo.nivelDestino)
+        if (GestorObras.obra(trabajo.propiedadId) == null) sinAnimacion.add(trabajo.propiedadId)
+    }
+
+    /** Actualiza dibujos, avisa y guarda cuando una o varias obras quedan listas. */
+    private fun anunciarTerminadas() {
+        val terminadas = GestorCuadrillas.consumirTerminadas()
+        if (terminadas.isEmpty()) return
+        terminadas.forEach {
+            invalidateRenderEntry(it.propiedadId)
+            GestorObras.obra(it.propiedadId)?.finalizar()
+            sinAnimacion.remove(it.propiedadId)
+        }
+        hudDirty = true
+        AudioManager.reproducirSonidoDinero()
+        showObraToast(terminadas)
+        autoGuardado.guardarAhora()
+    }
+
+    private fun alCambiarObras() {
+        hudDirty = true
+        autoGuardado.guardarAhora()
+    }
+
+    private fun alCancelarObra(propId: String) {
+        GestorObras.quitar(propId)
+        obraRenderer.liberar(propId)
+        sinAnimacion.remove(propId)
+        alCambiarObras()
+    }
+
+    private fun abrirObra(propId: String) {
+        currentInfoWindow?.remove()
+        val ventana = VentanaObra(propId, ::alCambiarObras, ::alCancelarObra)
+        currentInfoWindow = ventana
+        stage.addActor(ventana)
+    }
+
+    private fun abrirCuadrillas() {
+        if (decisionWindow != null) return
+        currentInfoWindow?.remove()
+        val ventana = VentanaCuadrillas(::abrirObra, ::alCambiarObras)
+        currentInfoWindow = ventana
+        stage.addActor(ventana)
+    }
+
+    /** Quita las animaciones; las obras siguen con las cuadrillas. */
+    private fun terminarObras() {
+        GestorObras.reiniciar()
+        obraRenderer.limpiar()
+        sinAnimacion.clear()
+    }
+
+    /** Dónde se dibuja un edificio según el zoom (LOD). */
+    private fun areaDe(entry: RenderEntry): AreaEdificio {
+        val p = entry.propiedad
+        val zoom = camera.zoom
+        var drawY = entry.bWorldY
+        var scale = 1f
+
+        // LOD + Fix visual para Edificios generales
+        if (zoom > maxZoomForFullBuildings) {
+            scale = 0.72f
+            // Subir un poco los edificios 1 y 2 cuando se encogen para que no se hundan
+            smallBuildingYOffset[p.id]?.let { offset ->
+                drawY += offset * (zoom.coerceAtMost(VistaMapa.ZOOM_NORMAL) - maxZoomForFullBuildings) / 2f
+            }
+        }
+
+        val w = p.renderW * scale
+        // Centrar horizontalmente al escalar (usando el centro original bWorldX)
+        return AreaEdificio(entry.bDrawX + (p.renderW - w) * 0.5f, drawY, w, p.renderH * scale)
     }
 
     /**
@@ -574,7 +702,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
         if (useSmallScale) {
             scale = 0.72f
             smallBuildingYOffset[p.id]?.let { offset ->
-                drawY += offset * (zoom - maxZoomForFullBuildings) / 2f
+                drawY += offset * (zoom.coerceAtMost(VistaMapa.ZOOM_NORMAL) - maxZoomForFullBuildings) / 2f
             }
         }
 
@@ -636,6 +764,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 cachedTex  = getBuildingTexture(propiedad)
             ))
         }
+
+        // De atrás hacia adelante, para que los fantasmas no tapen a los edificios de enfrente
+        renderEntries.sortByDescending { it.bWorldY }
 
         // Precalcular acumuladores para el HUD
         recalcularHUDCache()
@@ -763,6 +894,14 @@ class GameScreen(game: Main) : BaseScreen(game) {
             }).right().pad(10f).size(80f)
         }
         stage.addActor(hudTable)
+
+        val obrasBoton = TextButton("OBRAS", skin).apply { onChange { abrirCuadrillas() } }
+        botonObras = obrasBoton
+        stage.addActor(Table().apply {
+            setFillParent(true)
+            bottom().left()
+            add(obrasBoton).width(150f).height(44f).pad(12f)
+        })
     }
 
     // ── Render ────────────────────────────────────────────────────────
@@ -781,7 +920,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
     }
 
     private fun actualizarCamara() {
-        camera.position.lerp(targetCameraPos, 0.2f)
+        // Al alejarse de más, la vista se va centrando en el mapa; al acercarse regresa
+        val mezcla = VistaMapa.mezclaCentro(camera.zoom, maxZoom)
+        tempCamara.set(targetCameraPos).lerp(tempCentro.set(VistaMapa.CENTRO_X, VistaMapa.CENTRO_Y, 0f), mezcla)
+        camera.position.lerp(tempCamara, 0.2f)
         camera.update()
         renderer?.setView(camera)
         // OPTIMIZACIÓN: Actualizar el rect de culling 2D una vez por frame
@@ -791,43 +933,38 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private fun renderizarMundo(delta: Float) {
         val r = renderer ?: return
         val zoom = camera.zoom
-        r.render(layerIndicesToRender)
+        val lejano = mapaLejano
+        if (zoom > VistaMapa.ZOOM_NORMAL && lejano != null) {
+            r.batch.begin()
+            lejano.dibujar(r.batch)
+            r.batch.end()
+        } else {
+            r.render(layerIndicesToRender)
+        }
 
         r.batch.begin()
         try {
             r.batch.color = Color.WHITE
 
-            val drawLabels    = zoom <= maxZoomForLabels
-            val useSmallScale = zoom > maxZoomForFullBuildings
+            val drawLabels = zoom <= maxZoomForLabels
 
-            // ====================== EDIFICIOS COMPRADOS ======================
+            // ====================== EDIFICIOS (fantasma, en obra o comprados) ======================
             for (entry in renderEntries) {
-                if (!entry.propiedad.comprada) continue
-
                 val p   = entry.propiedad
                 val tex = entry.cachedTex ?: continue
 
                 // Culling 2D usando coordenadas del EDIFICIO
                 if (!isVisible(entry.bWorldX, entry.bWorldY, p.renderW, p.renderH)) continue
 
-                var drawY = entry.bWorldY
-                var scale = 1f
-
-                // LOD + Fix visual para Edificios generales
-                if (useSmallScale) {
-                    scale = 0.72f
-                    // Subir un poco los edificios 1 y 2 cuando se encogen para que no se hundan
-                    smallBuildingYOffset[p.id]?.let { offset ->
-                        drawY += offset * (zoom - maxZoomForFullBuildings) / 2f
+                val area = areaDe(entry)
+                when {
+                    obraRenderer.tieneObra(p.id) -> obraRenderer.dibujarEdificio(r.batch, p.id, area)
+                    p.comprada -> r.batch.draw(tex, area.x, area.y, area.ancho, area.alto)
+                    else -> {
+                        val opacidad = FantasmasEncimados.opacidad(p.id, zoom, estaComprado, distanciaALaCamara)
+                        obraRenderer.dibujarFantasma(r.batch, tex, area, opacidad)
                     }
                 }
-
-                val w = p.renderW * scale
-                val h = p.renderH * scale
-                // Centrar horizontalmente al escalar (usando el centro original bWorldX)
-                val drawX = entry.bDrawX + (p.renderW - w) * 0.5f
-
-                r.batch.draw(tex, drawX, drawY, w, h)
             }
 
             // ====================== ETIQUETAS (solo si cerca) ======================
@@ -835,7 +972,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 // PASO B: Fondos de etiquetas (no comprados)
                 r.batch.color = Color.WHITE
                 for (entry in renderEntries) {
-                    if (entry.propiedad.comprada) continue
+                    if (entry.propiedad.comprada || obraRenderer.tieneObra(entry.propiedad.id)) continue
                     // Culling 2D usando coordenadas de la ETIQUETA
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW * 0.9f, entry.nameBgH * 0.9f)) continue
                     r.batch.draw(
@@ -850,12 +987,35 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 // PASO C: Textos (la fuente mantiene el color internamente)
                 worldFont.color = Color.GOLD
                 for (entry in renderEntries) {
-                    if (entry.propiedad.comprada) continue
+                    if (entry.propiedad.comprada || obraRenderer.tieneObra(entry.propiedad.id)) continue
                     val layout = entry.nameLayout ?: continue
                     // Culling 2D usando coordenadas de la ETIQUETA
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW, entry.nameBgH)) continue
                     worldFont.draw(r.batch, layout, entry.nameTextX, entry.nameTextY)
                 }
+            }
+
+            // ====================== OBRAS: grúa, bloques, trabajadores y progreso ======================
+            for (entry in renderEntries) {
+                if (obraRenderer.tieneObra(entry.propiedad.id)) {
+                    obraRenderer.dibujarEfectos(r.batch, entry.propiedad.id, areaDe(entry))
+                }
+            }
+
+            // Turno de las obras que esperan cuadrilla (y tiempo de las que no tienen dibujo)
+            for (entry in renderEntries) {
+                val trabajo = GestorCuadrillas.trabajo(entry.propiedad.id) ?: continue
+                if (obraRenderer.tieneObra(entry.propiedad.id)) continue
+                val turno = GestorCuadrillas.posicionEnCola(entry.propiedad.id)
+                val texto = if (turno > 0) "En cola $turno" else "En obra ${TiemposDeObra.texto(trabajo.restante)}"
+                if (!isVisible(entry.bWorldX, entry.bWorldY, entry.propiedad.renderW, entry.propiedad.renderH)) continue
+                val layout = GlyphLayout(worldFont, texto)
+                val x = entry.lWorldX
+                val y = entry.lWorldY + entry.nameBgH * 1.2f
+                r.batch.color = Color.WHITE
+                r.batch.draw(labelBgTexture, x - layout.width / 2f - 40f, y - layout.height / 2f - 20f, layout.width + 80f, layout.height + 40f)
+                worldFont.color = Color.ORANGE
+                worldFont.draw(r.batch, texto, x - layout.width / 2f, y + layout.height / 2f)
             }
 
             // Tutorial highlight
@@ -878,7 +1038,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 if (!BuildingIncomeManager.tieneIngresoListo(entry.propiedad.id)) continue
 
                 val bubblePos = calcularPosicionBurbuja(entry)
-                val baseSize = 360f * bubblePulse
+                // Con la vista muy alejada la burbuja crece para que se siga viendo
+                val baseSize = 360f * bubblePulse * (zoom / VistaMapa.ZOOM_NORMAL).coerceAtLeast(1f)
                 val drawBX = bubblePos.x - baseSize / 2f
                 val drawBY = bubblePos.y + bobOffset - baseSize / 2f
 
@@ -936,6 +1097,11 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
         // Actualizar ciclos independientes por edificio respetando la velocidad seleccionada (1x / 2x / PAUSA)
         if (decisionWindow == null && !cycleTimeController.estaPausado) {
+            GestorCuadrillas.avanzar(delta * cycleTimeController.velocidadActual.multiplicador)
+            anunciarTerminadas()
+            sincronizarObras()
+            GestorObras.actualizar(delta * cycleTimeController.velocidadActual.multiplicador)
+                .forEach { obraRenderer.liberar(it) }
             val completados = BuildingIncomeManager.actualizar(delta * cycleTimeController.velocidadActual.multiplicador)
             if (completados.isNotEmpty()) {
                 hudDirty = true
@@ -948,6 +1114,12 @@ class GameScreen(game: Main) : BaseScreen(game) {
      * Solo recalcula si hudDirty = true (al comprar/mejorar/fin de ciclo).
      */
     private fun actualizarIndicadoresHUD() {
+        // También en pausa: una obra puede terminarse pagando o mientras la app estuvo en segundo plano
+        anunciarTerminadas()
+        sincronizarObras()
+        botonObras?.setText("OBRAS ${GestorCuadrillas.ocupadas}/${GestorCuadrillas.cuadrillas}" +
+            if (GestorCuadrillas.cola.isEmpty()) "" else " +${GestorCuadrillas.cola.size}")
+
         if (hudDirty) recalcularHUDCache()
 
         if (GameState.dinero != lastMoney) {
@@ -996,13 +1168,27 @@ class GameScreen(game: Main) : BaseScreen(game) {
     /** La app pasa a segundo plano (botón Home, llamada, cambiar de app). */
     override fun pause() {
         super.pause()
-        if (modoCarga) autoGuardado.guardarAhora()
+        if (modoCarga) {
+            autoGuardado.guardarAhora()
+            momentoDePausa = System.currentTimeMillis()
+        }
+    }
+
+    /** Al volver, las cuadrillas cuentan el tiempo que la app estuvo en segundo plano. */
+    override fun resume() {
+        super.resume()
+        if (momentoDePausa > 0L) {
+            GestorCuadrillas.avanzar((System.currentTimeMillis() - momentoDePausa) / 1000f)
+            momentoDePausa = 0L
+        }
     }
 
     /** Se sale de la partida (menú principal o botón Atrás). */
     override fun hide() {
         super.hide()
         if (modoCarga) autoGuardado.guardarAhora()
+        momentoDePausa = 0L
+        terminarObras()
     }
 
     // ── Resize / Dispose ──────────────────────────────────────────────
@@ -1011,6 +1197,11 @@ class GameScreen(game: Main) : BaseScreen(game) {
         dialogoActor?.setSize(stage.width, stage.height)
         camera.viewportWidth  = width.toFloat()
         camera.viewportHeight = height.toFloat()
+        maxZoom = VistaMapa.zoomMaximo(camera.viewportWidth, camera.viewportHeight)
+        if (camera.zoom > maxZoom) {
+            camera.zoom = maxZoom
+            initialZoom = maxZoom
+        }
         camera.update()
     }
 
@@ -1022,6 +1213,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
         bubbleTexture.dispose()
         worldFont.dispose()
         labelBgTexture.dispose()
+        obraRenderer.dispose()
+        mapaLejano?.dispose()
         buildingTextureCache.values.forEach { it?.dispose() }
         buildingTextureCache.clear()
         map?.dispose()
@@ -1105,6 +1298,25 @@ class GameScreen(game: Main) : BaseScreen(game) {
         toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.22f)
         toast.addAction(Actions.sequence(
             Actions.fadeIn(0.25f), Actions.delay(5f), Actions.fadeOut(0.4f)
+        ))
+    }
+
+    private fun showObraToast(terminadas: List<Trabajo>) {
+        val toast = eventTable ?: return
+        val nombres = terminadas.mapNotNull { PropiedadRepository.getPropiedad(it.propiedadId)?.nombre }
+        eventTituloLabel?.setText(if (nombres.size == 1) "Obra terminada" else "${nombres.size} obras terminadas")
+        eventTituloLabel?.setColor(Color.GREEN)
+        eventEfectoLabel?.setText(
+            if (terminadas.size == 1 && terminadas[0].esMejora) "${nombres.joinToString()} subió a nivel ${terminadas[0].nivelDestino}"
+            else nombres.joinToString()
+        )
+        eventEfectoLabel?.setColor(Color.WHITE)
+        toast.clearActions()
+        toast.color.a = 0f
+        toast.invalidateHierarchy(); toast.pack()
+        toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.22f)
+        toast.addAction(Actions.sequence(
+            Actions.fadeIn(0.25f), Actions.delay(4f), Actions.fadeOut(0.4f)
         ))
     }
 
