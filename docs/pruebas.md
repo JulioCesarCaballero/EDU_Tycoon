@@ -37,6 +37,20 @@ Validación integral de las tres ramas de evolución de EduTycoon: animación de
 * `MapCameraControllerTest` (4): pan 1:1 en cualquier zoom, consistencia analítica de `fling` (15 FPS vs. 60 FPS), clamping dentro del terreno verde y límites de zoom.
 * `CampusSpatialIndexTest` (2): culling por chunks visibles y prevención de vegetación sobre lotes de edificios.
 
+## 📸 Evidencias Visuales de QA (Entrega 3 — Antes vs. Después)
+
+| Antes (Fondo Negro y HUD Estático) | Después (Monedas Voladoras, HUD Interactivo y *Sims 3*) |
+| :---: | :---: |
+| <img src="evidencia/entrega-3/antes/antes_elementos_pequenos_fondo_negro.jpg" width="420" /><br><sub>**Antes (CP-E3-05/06):** Fondo negro, edificio pequeño y lag en zoom out.</sub> | <img src="evidencia/entrega-3/despues/despues_animacion_monedas_volando.jpg" width="420" /><br><sub>**Después (CP-E3-01/06):** Monedas voladoras hacia el HUD con rebote, cercas y 60 FPS.</sub> |
+
+| Easter Egg Vice City (CP-E3-03/04) | Terreno Rework *Sims 3* en Zoom Out (CP-E3-05/06) |
+| :---: | :---: |
+| <img src="evidencia/entrega-3/despues/despues_vice_city_buckme_burbujas.jpg" width="420" /><br><sub>Pasto degradado Vice City, burbujas **BuckMe** e ícono temático de alumnos.</sub> | <img src="evidencia/entrega-3/despues/despues_terreno_rework_sims3.jpg" width="420" /><br><sub>Terreno verde continuo sin fondo negro con arboledas variadas y lotes nítidos.</sub> |
+
+| Modal Dinero (CP-E3-02) | Modal Alumnos (CP-E3-02) | Modal Reputación (CP-E3-02) |
+| :---: | :---: | :---: |
+| <img src="evidencia/entrega-3/despues/despues_modal_dinero.jpg" width="260" /> | <img src="evidencia/entrega-3/despues/despues_modal_alumnos.jpg" width="260" /> | <img src="evidencia/entrega-3/despues/despues_modal_reputacion.jpg" width="260" /> |
+
 ---
 
 # PARTE I: MATRIZ DE QA OFICIAL - ENTREGA 2 (ACTUALIZACIÓN GOOGLE PLAY)

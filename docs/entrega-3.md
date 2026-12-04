@@ -193,32 +193,59 @@ Además de los PNG/JPG anteriores, el motor genera texturas vectoriales limpias 
 
 ---
 
-## 4. Galería de Evidencias en Juego — Antes vs. Después (Pendiente de Adjuntar Capturas)
+## 4. Galería Completa de Evidencias en Juego — Antes vs. Después
 
-> 📁 **Carpeta preparada para capturas:** [`docs/evidencia/entrega-3/`](evidencia/entrega-3/README.md)  
-> Una vez que guardes tus capturas desde el teléfono/emulador (comparando `EDU-Tycoon (Anterior)` vs. `EDU-Tycoon` nuevo) dentro de `docs/evidencia/entrega-3/` con los nombres indicados abajo, esta galería se renderizará automáticamente en GitHub:
+> 📁 **Carpeta de evidencias:** [`docs/evidencia/entrega-3/`](evidencia/entrega-3/README.md)
 
-### 4.1 Fase 1 — Animación de Monedas Voladoras y Nueva Barra HUD Interactiva
+### 4.1 Fase 1 — Animación de Monedas Voladoras y Barra HUD Interactiva
 
-| Antes (Barra Estática y Texto Simple) | Después (Monedas Voladoras, Rebote y Barra en Píldoras) |
+| Antes (Barra Estática y Mala Proporción) | Después (Monedas Voladoras, Rebote y Barra en Píldoras) |
 | :---: | :---: |
-| <img src="evidencia/entrega-3/antes_hud_y_recoleccion.jpg" width="340" /><br><sub>**Antes:** Barra de texto plano sin íconos ni interactividad; monto ascendente simple.</sub> | <img src="evidencia/entrega-3/despues_monedas_volando_hud.jpg" width="340" /><br><sub>**Después:** Monedas volando hacia el recuadro de dinero con rebote y suma progresiva.</sub> |
+| <img src="evidencia/entrega-3/antes/antes_terreno_mala_proporcion.jpg" width="440" /><br><sub>**Antes:** Barra superior de texto plano sin interactividad y edificios chicos.</sub> | <img src="evidencia/entrega-3/despues/despues_animacion_monedas_volando.jpg" width="440" /><br><sub>**Después:** Monedas doradas volando en curva Bézier hacia la píldora de dinero con rebote y suma progresiva.</sub> |
 
-| Modal de Dinero (Scroll + Mensaje Final) | Modal de Alumnos | Modal de Reputación (0–30 / 31–60 / 61–100) |
-| :---: | :---: | :---: |
-| <img src="evidencia/entrega-3/modal_dinero_scroll_hermosso.jpg" width="230" /><br><sub>Historial de monedas y mensaje final al fondo del scroll.</sub> | <img src="evidencia/entrega-3/modal_alumnos.jpg" width="230" /><br><sub>Dinámica de matrícula y desglose por edificio.</sub> | <img src="evidencia/entrega-3/modal_reputacion.jpg" width="230" /><br><sub>Explicación, fórmula y rangos de color de reputación.</sub> |
+<p align="center">
+  <img src="evidencia/entrega-3/despues/despues_modal_dinero.jpg" width="720" alt="Modal Dinero" /><br>
+  <sub><b>Apartado Informativo de Dinero (<code>MoneyInfoWindow</code>):</b> Saldo exacto, guía de ingresos, historial y mensaje final al fondo del scroll.</sub>
+</p>
+
+<p align="center">
+  <img src="evidencia/entrega-3/despues/despues_modal_alumnos.jpg" width="720" alt="Modal Alumnos" /><br>
+  <sub><b>Apartado de Matrícula y Alumnos (<code>StudentsInfoWindow</code>):</b> Dinámica de matrícula y desglose económico por plantel adquirido.</sub>
+</p>
+
+<p align="center">
+  <img src="evidencia/entrega-3/despues/despues_modal_reputacion.jpg" width="720" alt="Modal Reputación" /><br>
+  <sub><b>Apartado de Reputación Institucional (<code>ReputationInfoWindow</code>):</b> Escala reactiva Rojo (0–30%) / Amarillo (31–60%) / Verde (61–100%) y explicación completa.</sub>
+</p>
 
 ### 4.2 Fase 2 — Tema Easter Egg Vice City / GTA VI (`Jason Duval` / `Lucia Caminos`)
 
-| Menú y Ventanas en Paleta Vice City | Campus con Pasto Degradado, BuckMe e Ícono de Alumnos Vice |
-| :---: | :---: |
-| <img src="evidencia/entrega-3/vice_city_menu.jpg" width="340" /><br><sub>Activación automática al ingresar el nombre; degradados y ventanas estilo Miami.</sub> | <img src="evidencia/entrega-3/vice_city_pasto_y_buckme.jpg" width="340" /><br><sub>Pasto en degradado Vice City con textura orgánica, burbujas/monedas BuckMe y barra temática.</sub> |
+<p align="center">
+  <img src="evidencia/entrega-3/despues/despues_vice_city_buckme_burbujas.jpg" width="760" alt="Vice City Burbujas BuckMe" /><br>
+  <sub><b>Campus Vice City Activo:</b> Pasto en degradado Vice City con textura orgánica, burbujas flotantes <b>BuckMe</b> sobre Palapas y Café Nvl 1, HUD morado con ícono <b>BuckMe</b> e ícono degradado de alumnos.</sub>
+</p>
+
+<p align="center">
+  <img src="evidencia/entrega-3/despues/despues_vice_city_recoleccion_buckme.jpg" width="760" alt="Recolección BuckMe" /><br>
+  <sub><b>Recolección con BuckMe:</b> Leyenda cálida <code>+$10.0K</code> al tocar la burbuja BuckMe antes de disparar las monedas voladoras hacia el HUD.</sub>
+</p>
 
 ### 4.3 Fase 3 — Rendimiento 60 FPS en Zoom Out y Rework Estilo *Los Sims 3*
 
-| Antes (Zoom Out con Fondo Negro y Edificios Pequeños) | Después (Terreno Verde Ampliado, Arboledas, Cercas y 60 FPS) |
+| Antes (Zoom Out con Fondo Negro y Edificios Pequeños) | Después (Terreno Verde *Sims 3*, Arboledas, Cercas y 60 FPS) |
 | :---: | :---: |
-| <img src="evidencia/entrega-3/antes_mapa_zoom_out_negro.jpg" width="340" /><br><sub>**Antes:** Fondo negro visible en bordes, caída severa de FPS y arrastre trabado.</sub> | <img src="evidencia/entrega-3/despues_mapa_sims3_fluido.jpg" width="340" /><br><sub>**Después:** Terreno continuo sin vacío negro, edificios ampliados con cercas blancas, árboles y navegación fluida.</sub> |
+| <img src="evidencia/entrega-3/antes/antes_elementos_pequenos_fondo_negro.jpg" width="440" /><br><sub>**Antes:** Fondo negro masivo alrededor del mapa, edificios pequeños y caída de FPS.</sub> | <img src="evidencia/entrega-3/despues/despues_terreno_rework_sims3.jpg" width="440" /><br><sub>**Después:** Terreno continuo sin vacío negro, arboledas variadas, lotes nítidos y navegación fluida a 60 FPS.</sub> |
+
+<p align="center">
+  <img src="evidencia/entrega-3/antes/antes_terreno_verde_plano.jpg" width="680" alt="Antes terreno verde plano" /><br>
+  <sub><b>Referencia adicional (Antes):</b> Terreno plano sin textura ni vegetación con barras laterales negras.</sub>
+</p>
+
+### 4.4 Videos Demostrativos
+
+* **Antes (lag y arrastre lento en zoom out):** [▶ antes_movimiento_no_fluido.mp4 (28 MB)](evidencia/entrega-3/videos/antes_movimiento_no_fluido.mp4)
+* **Después (Rework 60 FPS, fluidez y nuevos elementos — 81.7 MB):** *Adjuntado en Pull Request / GitHub Release.*
+* **Después (Easter Egg `Lucia Caminos` — Tema Vice City — 132.4 MB):** *Adjuntado en Pull Request / GitHub Release (supera el límite estricto de 100 MB por archivo de GitHub).*
 
 ---
 
