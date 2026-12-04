@@ -313,6 +313,12 @@ class TopHudBar(
         coinIconImage.drawable = drawable
     }
 
+    /** Permite sustituir el ícono de alumnos (usado por el tema Easter Egg Vice City). */
+    fun setStudentsIconDrawable(drawable: Drawable, tint: Color = Color.WHITE) {
+        studentsIconImage.drawable = drawable
+        studentsIconImage.color = tint
+    }
+
     /** Permite aplicar tintes de tema al panel y píldoras sin alterar los íconos/barra de reputación. */
     fun applyPanelTheme(panelTint: Color, pillTint: Color, moneyTextColor: Color) {
         background = panelBgDrawable.tint(panelTint)

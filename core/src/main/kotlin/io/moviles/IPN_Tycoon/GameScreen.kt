@@ -887,6 +887,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
             bubbleAnimTimer += delta
             val bobOffset = MathUtils.sin(bubbleAnimTimer * 4.5f) * 20f
             val bubblePulse = 1f + 0.08f * MathUtils.sin(bubbleAnimTimer * 5.5f)
+            val activeBubbleTex = if (ThemeManager.isViceCity) ViceThemeUi.getBuckMeTexture() else bubbleTexture
 
             for (entry in renderEntries) {
                 if (!entry.propiedad.comprada) continue
@@ -897,9 +898,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 val drawBX = bubblePos.x - baseSize / 2f
                 val drawBY = bubblePos.y + bobOffset - baseSize / 2f
 
-                // Dibujar burbuja circular interactiva
+                // Dibujar burbuja circular interactiva (BuckMe en Vice City, dorada en tema normal)
                 r.batch.color = Color.WHITE
-                r.batch.draw(bubbleTexture, drawBX, drawBY, baseSize, baseSize)
+                r.batch.draw(activeBubbleTex, drawBX, drawBY, baseSize, baseSize)
 
                 // Etiqueta flotante con el importe listo para recaudar
                 val monto = BuildingIncomeManager.obtenerGananciasListas(entry.propiedad.id)
