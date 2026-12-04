@@ -20,6 +20,7 @@ import ktx.assets.toInternalFile
 object ViceThemeUi {
 
     private var buckMeTexture: Texture? = null
+    private var viceStudentsTexture: Texture? = null
     private var viceGradientTexture: Texture? = null
     private var viceWindowTexture: Texture? = null
     private var viceButtonTexture: Texture? = null
@@ -47,6 +48,28 @@ object ViceThemeUi {
             fallback
         }
         buckMeTexture = tex
+        return tex
+    }
+
+    /** Textura PNG sin fondo de alumnos en degradado Vice City para la barra superior. */
+    fun getViceStudentsTexture(): Texture {
+        viceStudentsTexture?.let { return it }
+        val file = "themes/vice_city/icon_students_vice.png".toInternalFile()
+        val tex = if (file.exists()) {
+            Texture(file).apply {
+                setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+            }
+        } else {
+            val fallbackFile = "ui/icon_students.png".toInternalFile()
+            if (fallbackFile.exists()) {
+                Texture(fallbackFile).apply {
+                    setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+                }
+            } else {
+                getBuckMeTexture()
+            }
+        }
+        viceStudentsTexture = tex
         return tex
     }
 
@@ -188,6 +211,7 @@ object ViceThemeUi {
                 moneyTextColor = colorOf(p.warmYellow)
             )
             topHudBar.setCoinIconDrawable(TextureRegionDrawable(buckMe))
+            topHudBar.setStudentsIconDrawable(TextureRegionDrawable(getViceStudentsTexture()), Color.WHITE)
             coinAnimator.setCoinTexture(buckMe)
             coinAnimator.popTintColor = colorOf(p.coralPink)
             coinAnimator.captionColor = colorOf(p.warmYellow)
@@ -200,6 +224,7 @@ object ViceThemeUi {
 
     fun dispose() {
         buckMeTexture?.dispose(); buckMeTexture = null
+        viceStudentsTexture?.dispose(); viceStudentsTexture = null
         viceGradientTexture?.dispose(); viceGradientTexture = null
         viceWindowTexture?.dispose(); viceWindowTexture = null
         viceButtonTexture?.dispose(); viceButtonTexture = null
