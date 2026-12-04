@@ -3,6 +3,7 @@ package io.moviles.IPN_Tycoon.rival
 import com.badlogic.gdx.ai.fsm.DefaultStateMachine
 import io.moviles.IPN_Tycoon.Propiedad
 import io.moviles.IPN_Tycoon.PropiedadRepository
+import io.moviles.IPN_Tycoon.engine.GestorCuadrillas
 import kotlin.random.Random
 
 /**
@@ -43,7 +44,11 @@ class RivalAgent(private val random: Random = Random.Default) {
     // ── Consultas ─────────────────────────────────────────────────────
 
     fun edificiosLibres(): List<Propiedad> = PropiedadRepository.propiedades.values
-        .filter { !it.comprada && !RivalState.posee(it.id) && it.id !in EDIFICIOS_PROTEGIDOS }
+        .filter {
+            !it.comprada && !RivalState.posee(it.id) && it.id !in EDIFICIOS_PROTEGIDOS &&
+                // Un terreno con obra encargada por el jugador ya está pagado
+                GestorCuadrillas.trabajo(it.id) == null
+        }
 
     private fun libresAsequibles() = edificiosLibres().filter { it.precio <= RivalState.dinero }
 
