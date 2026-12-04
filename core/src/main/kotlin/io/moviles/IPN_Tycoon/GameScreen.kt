@@ -6,6 +6,7 @@ import com.badlogic.gdx.InputMultiplexer
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.OrthographicCamera
 import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.g2d.TextureRegion
 import com.badlogic.gdx.input.GestureDetector
 import com.badlogic.gdx.input.GestureDetector.GestureAdapter
@@ -13,7 +14,6 @@ import com.badlogic.gdx.maps.objects.PointMapObject
 import com.badlogic.gdx.maps.objects.RectangleMapObject
 import com.badlogic.gdx.maps.tiled.TiledMap
 import com.badlogic.gdx.maps.tiled.TmxMapLoader
-import com.badlogic.gdx.maps.tiled.renderers.IsometricTiledMapRenderer
 import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.math.Vector2
@@ -53,6 +53,8 @@ import io.moviles.IPN_Tycoon.rival.MercadoAlumnos
 import io.moviles.IPN_Tycoon.rival.RivalAccion
 import io.moviles.IPN_Tycoon.rival.RivalAgent
 import io.moviles.IPN_Tycoon.rival.RivalState
+import io.moviles.IPN_Tycoon.map.MapCameraController
+import io.moviles.IPN_Tycoon.map.OptimizedCampusRenderer
 import io.moviles.IPN_Tycoon.theme.ThemeManager
 import io.moviles.IPN_Tycoon.theme.ViceThemeUi
 import io.moviles.IPN_Tycoon.ui.CoinCollectionAnimator
@@ -91,17 +93,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private val cycleTimeController = CycleTimeController(cycleDuration)
 
     // ── Ajustes de Optimización ──────────────────────────────────────
-    private val maxZoom                = 7.0f
-    private val maxZoomForLabels       = 4.0f
-    private val maxZoomForFullBuildings = 5.8f
-
-    // Offset vertical para edificios generales al encogerse (LOD)
-    private val smallBuildingYOffset = mapOf(
-        "Edificio1" to 35f,
-        "Edificio2" to 35f,
-        "edificio1" to 35f,
-        "edificio2" to 35f
-    )
+    private val maxZoomForLabels = 5.2f
 
     init {
         cycleEngine.addListener(economyEngine)
@@ -120,30 +112,26 @@ class GameScreen(game: Main) : BaseScreen(game) {
             null
         }
     }
-    private val renderer: IsometricTiledMapRenderer? by lazy {
-        map?.let { IsometricTiledMapRenderer(it) }
+    private val worldBatch: SpriteBatch by lazy {
+        // Buffer amplio de 4096 sprites para minimizar flushes de OpenGL en zoom out
+        SpriteBatch(4096)
+    }
+    private val campusRenderer: OptimizedCampusRenderer? by lazy {
+        map?.let { OptimizedCampusRenderer(it, puntosAPropiedad) }
     }
 
-    private val layerIndicesToRender: IntArray by lazy {
-        val m = map ?: return@lazy intArrayOf()
-        (0 until m.layers.count)
-            .filter { m.layers[it].name != "Edificios" }
-            .toIntArray()
-    }
-
-    // ── Cámara ────────────────────────────────────────────────────────
+    // ── Cámara y controlador fluido (1:1 pan + inercia independiente de FPS) ──
+    private val cameraController = MapCameraController()
     private val camera = OrthographicCamera().apply {
         setToOrtho(false, 800f, 480f)
-        zoom = 5f
-        position.set(-436f, 1360f, 0f)
+        zoom = cameraController.zoom
+        position.set(cameraController.x, cameraController.y, 0f)
     }
-    private var initialZoom = 5f
-    private val targetCameraPos = Vector3(-436f, 1360f, 0f)
 
     // ── OPTIMIZACIÓN: Screen-space rect para culling 2D barato ────────
     // Reusable para no generar GC cada frame
     private val screenRect = Rectangle()
-    private val tempVec2   = Vector2()
+    private val tempBubblePos = Vector2()
 
     /**
      * Actualiza screenRect con los límites del mundo visibles en pantalla.
@@ -189,7 +177,12 @@ class GameScreen(game: Main) : BaseScreen(game) {
         val cached = buildingTextureCache[key]
         if (cached != null) return cached
         val file = "Mapa/Edificios/$key.png".toInternalFile()
-        val tex = if (file.exists()) Texture(file) else null
+        val tex = if (file.exists()) {
+            // Mipmaps habilitados para nitidez y alto rendimiento de caché GPU al hacer zoom out
+            Texture(file, true).apply {
+                setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
+            }
+        } else null
         if (tex == null) Gdx.app.error("TEXTURE", "No encontrado: $key.png")
         buildingTextureCache[key] = tex
         return tex
@@ -518,8 +511,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 // 1. PRIORIDAD: Comprobar si se tocó alguna burbuja de ingresos interactiva
                 for (entry in renderEntries) {
                     if (entry.propiedad.comprada && BuildingIncomeManager.tieneIngresoListo(entry.propiedad.id)) {
-                        val bubblePos = calcularPosicionBurbuja(entry)
-                        val touchRadius = 280f * camera.zoom.coerceAtMost(3.5f)
+                        val bubblePos = calcularPosicionBurbuja(entry, tempBubblePos)
+                        val touchRadius = 280f * camera.zoom.coerceAtMost(3.8f)
                         val dist = Vector2.dst(worldTouch.x, worldTouch.y, bubblePos.x, bubblePos.y)
                         if (dist <= touchRadius) {
                             val recolectado = BuildingIncomeManager.recolectar(entry.propiedad.id)
@@ -557,24 +550,42 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 return false
             }
 
+            override fun touchDown(x: Float, y: Float, pointer: Int, button: Int): Boolean {
+                cameraController.onTouchDown()
+                return false
+            }
+
             override fun pan(x: Float, y: Float, deltaX: Float, deltaY: Float): Boolean {
-                targetCameraPos.add(-deltaX * camera.zoom, deltaY * camera.zoom, 0f)
+                cameraController.onPan(deltaX, deltaY, Gdx.graphics.width, Gdx.graphics.height)
+                return true
+            }
+
+            override fun fling(velocityX: Float, velocityY: Float, button: Int): Boolean {
+                cameraController.onFling(velocityX, velocityY, Gdx.graphics.width, Gdx.graphics.height)
                 return true
             }
 
             override fun zoom(initialDistance: Float, distance: Float): Boolean {
-                val ratio = if (distance > 0) initialDistance / distance else 1f
-                camera.zoom = (initialZoom * ratio).coerceIn(1f, maxZoom)
+                cameraController.onZoom(initialDistance, distance)
                 return true
             }
 
-            override fun pinchStop() { initialZoom = camera.zoom }
+            override fun pinchStop() {
+                cameraController.onPinchStop()
+            }
         })
 
         multiplexer.addProcessor(gestureDetector)
         Gdx.input.inputProcessor = multiplexer
 
         prepararRenderEntries()
+        cameraController.viewportWidth = camera.viewportWidth
+        cameraController.viewportHeight = camera.viewportHeight
+        cameraController.snapTo(
+            MapCameraController.DEFAULT_CENTER_X,
+            MapCameraController.DEFAULT_CENTER_Y,
+            MapCameraController.DEFAULT_ZOOM
+        )
         setupHUD()
     }
 
@@ -590,25 +601,11 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
     /**
      * Calcula la posición en el mundo de la burbuja interactiva de recaudación
-     * encima del edificio según su escala actual y offsets de LOD.
+     * encima del edificio (sin asignar memoria por frame).
      */
-    private fun calcularPosicionBurbuja(entry: RenderEntry): Vector2 {
-        val p = entry.propiedad
-        val zoom = camera.zoom
-        val useSmallScale = zoom > maxZoomForFullBuildings
-        var drawY = entry.bWorldY
-        var scale = 1f
-
-        if (useSmallScale) {
-            scale = 0.72f
-            smallBuildingYOffset[p.id]?.let { offset ->
-                drawY += offset * (zoom - maxZoomForFullBuildings) / 2f
-            }
-        }
-
-        val h = p.renderH * scale
-        val bubbleY = drawY + h * 0.90f
-        return Vector2(entry.bWorldX, bubbleY)
+    private fun calcularPosicionBurbuja(entry: RenderEntry, out: Vector2): Vector2 {
+        val bubbleY = entry.bWorldY + entry.propiedad.renderH * 0.88f
+        return out.set(entry.bWorldX, bubbleY)
     }
 
     /**
@@ -664,6 +661,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 cachedTex  = getBuildingTexture(propiedad)
             ))
         }
+
+        // Ordenar de arriba hacia abajo para solapamiento isométrico correcto de edificios ampliados
+        renderEntries.sortByDescending { it.bWorldY }
 
         // Precalcular acumuladores para el HUD
         recalcularHUDCache()
@@ -809,10 +809,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
     // ── Render ────────────────────────────────────────────────────────
     override fun render(delta: Float) {
-        clearScreen(0f, 0f, 0f, 1f)
-
         if (modoCarga) {
-            actualizarCamara()      // También llama updateScreenRect()
+            // Color base verde césped (elimina por completo cualquier franja o fondo negro)
+            clearScreen(0.37f, 0.63f, 0.19f, 1f)
+            actualizarCamara(delta) // También llama updateScreenRect()
             renderizarMundo(delta)
             actualizarCicloDeJuego(delta)
             coinAnimator.update(
@@ -828,31 +828,39 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 }
             )
             actualizarIndicadoresHUD(delta)
+        } else {
+            clearScreen(0f, 0f, 0f, 1f)
         }
 
         stage.act(delta)
         stage.draw()
     }
 
-    private fun actualizarCamara() {
-        camera.position.lerp(targetCameraPos, 0.2f)
+    private fun actualizarCamara(delta: Float) {
+        cameraController.update(delta)
+        camera.position.set(cameraController.x, cameraController.y, 0f)
+        camera.zoom = cameraController.zoom
         camera.update()
-        renderer?.setView(camera)
+        worldBatch.projectionMatrix = camera.combined
         // OPTIMIZACIÓN: Actualizar el rect de culling 2D una vez por frame
         updateScreenRect()
     }
 
     private fun renderizarMundo(delta: Float) {
-        val r = renderer ?: return
+        val campus = campusRenderer ?: return
         val zoom = camera.zoom
-        r.render(layerIndicesToRender)
 
-        r.batch.begin()
+        worldBatch.begin()
         try {
-            r.batch.color = Color.WHITE
+            worldBatch.color = Color.WHITE
 
-            val drawLabels    = zoom <= maxZoomForLabels
-            val useSmallScale = zoom > maxZoomForFullBuildings
+            // 1. Terreno verde ampliado estilo Sims 3 (1 draw call), lotes y calles con culling espacial
+            campus.renderGroundAndRoads(worldBatch, screenRect)
+
+            // 2. Arboledas y vegetación estilo Sims 3 (1 atlas con culling por chunks)
+            campus.renderScenery(worldBatch, screenRect)
+
+            val drawLabels = zoom <= maxZoomForLabels
 
             // ====================== EDIFICIOS COMPRADOS ======================
             for (entry in renderEntries) {
@@ -865,37 +873,23 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 // Culling 2D usando coordenadas del EDIFICIO
                 if (!isVisible(entry.bWorldX, entry.bWorldY, p.renderW, p.renderH)) continue
 
-                var drawY = entry.bWorldY
-                var scale = 1f
+                // Sombra de contacto suave debajo del edificio
+                campus.renderBuildingShadow(worldBatch, entry.bWorldX, entry.bWorldY, p.renderW, p.renderH)
 
-                // LOD + Fix visual para Edificios generales
-                if (useSmallScale) {
-                    scale = 0.72f
-                    // Subir un poco los edificios 1 y 2 cuando se encogen para que no se hundan
-                    smallBuildingYOffset[p.id]?.let { offset ->
-                        drawY += offset * (zoom - maxZoomForFullBuildings) / 2f
-                    }
-                }
-
-                val w = p.renderW * scale
-                val h = p.renderH * scale
-                // Centrar horizontalmente al escalar (usando el centro original bWorldX)
-                val drawX = entry.bDrawX + (p.renderW - w) * 0.5f
-
-                if (rivalNivel > 0) r.batch.setColor(1f, 0.55f, 0.55f, 1f)
-                r.batch.draw(tex, drawX, drawY, w, h)
-                if (rivalNivel > 0) r.batch.color = Color.WHITE
+                if (rivalNivel > 0) worldBatch.setColor(1f, 0.55f, 0.55f, 1f)
+                worldBatch.draw(tex, entry.bDrawX, entry.bWorldY, p.renderW, p.renderH)
+                if (rivalNivel > 0) worldBatch.color = Color.WHITE
             }
 
             // ====================== ETIQUETAS (solo si cerca) ======================
             if (drawLabels) {
                 // PASO B: Fondos de etiquetas (no comprados)
-                r.batch.color = Color.WHITE
+                worldBatch.color = Color.WHITE
                 for (entry in renderEntries) {
                     if (entry.propiedad.comprada || RivalState.posee(entry.propiedad.id)) continue
                     // Culling 2D usando coordenadas de la ETIQUETA
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW * 0.9f, entry.nameBgH * 0.9f)) continue
-                    r.batch.draw(
+                    worldBatch.draw(
                         labelBgTexture,
                         entry.lWorldX - (entry.nameBgW / 2f),
                         entry.lWorldY - (entry.nameBgH / 2f),
@@ -911,7 +905,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
                     val layout = entry.nameLayout ?: continue
                     // Culling 2D usando coordenadas de la ETIQUETA
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW, entry.nameBgH)) continue
-                    worldFont.draw(r.batch, layout, entry.nameTextX, entry.nameTextY)
+                    worldFont.draw(worldBatch, layout, entry.nameTextX, entry.nameTextY)
                 }
             }
 
@@ -920,9 +914,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 tutorialTimer += delta
                 val pulse = 1f + 0.3f * MathUtils.sin(tutorialTimer * 10f)
                 val size  = 380f * pulse
-                r.batch.color = Color(1f, 0.9f, 0f, 0.45f)
-                r.batch.draw(highlightTexture, pos.x - size / 2f, pos.y - size / 4f, size, size / 2f)
-                r.batch.color = Color.WHITE
+                worldBatch.color = Color(1f, 0.9f, 0f, 0.45f)
+                worldBatch.draw(highlightTexture, pos.x - size / 2f, pos.y - size / 4f, size, size / 2f)
+                worldBatch.color = Color.WHITE
             }
 
             // ====================== BURBUJAS DE RECAUDACIÓN TYCOON ======================
@@ -935,14 +929,14 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 if (!entry.propiedad.comprada) continue
                 if (!BuildingIncomeManager.tieneIngresoListo(entry.propiedad.id)) continue
 
-                val bubblePos = calcularPosicionBurbuja(entry)
-                val baseSize = 360f * bubblePulse
+                val bubblePos = calcularPosicionBurbuja(entry, tempBubblePos)
+                val baseSize = 380f * bubblePulse
                 val drawBX = bubblePos.x - baseSize / 2f
                 val drawBY = bubblePos.y + bobOffset - baseSize / 2f
 
                 // Dibujar burbuja circular interactiva (BuckMe en Vice City, dorada en tema normal)
-                r.batch.color = Color.WHITE
-                r.batch.draw(activeBubbleTex, drawBX, drawBY, baseSize, baseSize)
+                worldBatch.color = Color.WHITE
+                worldBatch.draw(activeBubbleTex, drawBX, drawBY, baseSize, baseSize)
 
                 // Etiqueta flotante con el importe listo para recaudar
                 val monto = BuildingIncomeManager.obtenerGananciasListas(entry.propiedad.id)
@@ -952,17 +946,17 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 val labelX = bubblePos.x - bubbleLabelLayout.width / 2f
                 val labelY = drawBY - 12f
                 worldFont.color = if (ThemeManager.isViceCity) ViceThemeUi.colorOf(ThemeManager.palette.viceBlue) else Color.GREEN
-                worldFont.draw(r.batch, bubbleLabelLayout, labelX, labelY)
+                worldFont.draw(worldBatch, bubbleLabelLayout, labelX, labelY)
             }
 
             // ====================== EFECTOS DE PONCHADO Y LEYENDA (+$X) ======================
-            coinAnimator.renderWorldEffects(r.batch, worldFont)
+            coinAnimator.renderWorldEffects(worldBatch, worldFont)
 
         } catch (e: Exception) {
             Gdx.app.error("RENDER", "Error en renderizado de mundo: ${e.message}")
         }
-        r.batch.color = Color.WHITE
-        r.batch.end()
+        worldBatch.color = Color.WHITE
+        worldBatch.end()
     }
 
     /**
@@ -1056,6 +1050,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
         dialogoActor?.setSize(stage.width, stage.height)
         camera.viewportWidth  = width.toFloat()
         camera.viewportHeight = height.toFloat()
+        cameraController.viewportWidth = camera.viewportWidth
+        cameraController.viewportHeight = camera.viewportHeight
+        cameraController.clampToBounds()
+        camera.position.set(cameraController.x, cameraController.y, 0f)
         camera.update()
     }
 
@@ -1071,6 +1069,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
         labelBgTexture.dispose()
         buildingTextureCache.values.forEach { it?.dispose() }
         buildingTextureCache.clear()
+        campusRenderer?.dispose()
+        worldBatch.dispose()
         map?.dispose()
     }
 
@@ -1088,8 +1088,11 @@ class GameScreen(game: Main) : BaseScreen(game) {
             actor.isVisible = true
             actor.mostrarConversacion(listOf(
                 Dialogo("Ing. Cárdenas", "¡Bienvenido, Director! Vamos a darte un recorrido rápido por las herramientas de gestión.", "sprite_saludando.png") {
-                    targetCameraPos.set(-436f, 1360f, 0f)
-                    camera.zoom = 6f
+                    cameraController.focusOn(
+                        MapCameraController.DEFAULT_CENTER_X,
+                        MapCameraController.DEFAULT_CENTER_Y,
+                        5.2f
+                    )
                     tutorialHighlightPos = null
                 },
                 Dialogo("Ing. Cárdenas", "Mira arriba a la izquierda. Ese es tu Presupuesto. Úsalo sabiamente para expandir el campus.", "sprite_explicando.png"),
@@ -1097,22 +1100,23 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 Dialogo("Ing. Cárdenas", "La Reputación indica el progreso global de tu institución. ¡Tu meta es alcanzar el 100%!", "sprite_serio.png"),
                 Dialogo("Ing. Cárdenas", "Para crecer, simplemente toca cualquier edificio o terreno en el mapa.", "sprite_hablando.png") {
                     posEscom?.let {
-                        targetCameraPos.set(it.x, it.y, 0f)
-                        initialZoom = 3f; camera.zoom = 3f
+                        cameraController.focusOn(it.x, it.y, 2.8f)
                         tutorialHighlightPos = it
                     }
                 },
                 Dialogo("Ing. Cárdenas", "Al tocar un lugar como la ESCOM, se abrirá una ventana para comprarlo o subirlo de nivel.", "sprite_explicando.png"),
                 Dialogo("Ing. Cárdenas", "Subir de nivel un edificio aumenta su capacidad de alumnos y la reputación de la escuela.", "sprite_hablando.png") {
                     posDireccion?.let {
-                        targetCameraPos.set(it.x, it.y, 0f)
-                        initialZoom = 4f; camera.zoom = 4f
+                        cameraController.focusOn(it.x, it.y, 3.6f)
                         tutorialHighlightPos = it
                     }
                 },
                 Dialogo("Ing. Cárdenas", "No olvides explorar todo el campus arrastrando el dedo y haciendo zoom.", "sprite_saludando.png") {
-                    targetCameraPos.set(-436f, 1360f, 0f)
-                    initialZoom = 5f; camera.zoom = 5f
+                    cameraController.focusOn(
+                        MapCameraController.DEFAULT_CENTER_X,
+                        MapCameraController.DEFAULT_CENTER_Y,
+                        MapCameraController.DEFAULT_ZOOM
+                    )
                     tutorialHighlightPos = null
                 },
                 Dialogo("Ing. Cárdenas", "¡Ahora sí, pon la técnica al servicio de la patria! ¡¡HUÉLUM!!", "sprite_saludando.png")
