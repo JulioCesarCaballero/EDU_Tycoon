@@ -1,6 +1,26 @@
-# El proyecto
+# Project Structure / El proyecto
 
-## Estructura
+## 🇺🇸 English — Updated Module & Asset Map (Delivery 3)
+
+`core/src/main/kotlin/io/moviles/IPN_Tycoon/` now includes:
+- `engine/`: `BuildingIncomeManager`, `CoinHistoryManager`, `HudMetricsHelper`, `ProgressiveMoneyCounter`, `CycleTimeController`, `DecisionEngine`, `EconomyEngine`, `EstudiantesEngine`, `EventEngine`, `AudioManager`, `ReglaDeCompra`.
+- `ui/`: `TopHudBar`, `HudMetricWindows` (`MoneyInfoWindow`, `StudentsInfoWindow`, `ReputationInfoWindow`), `CoinCollectionAnimator`.
+- `theme/`: `ThemeManager` (pure Kotlin Easter Egg detector + palettes), `ViceThemeUi` (Scene2D/VisUI Vice City styling & BuckMe swaps).
+- `map/`: `MapCameraController` (1:1 pan + analytical fling + bounds), `CampusSpatialIndex` (2D chunk culling), `OptimizedCampusRenderer` (Sims 3 + Vice City gradient grass, mipmaps, trees, fences).
+
+New standalone asset directories in `assets/`:
+- `assets/ui/`: `icon_coin.png`, `icon_students.png`, `reputation_bar_low.png`, `reputation_bar_mid.png`, `reputation_bar_high.png`.
+- `assets/themes/vice_city/`: `icon_buckme.png`, `icon_students_vice.png`, `bg_vice_gradient.jpg`.
+- `assets/campus_rework/`: `grass_sims3.png`, `grass_vice_city.png`, `tree_cypress.png`, `tree_leafy.png`, `tree_autumn.png`, `bush_flowers.png`, `fence_white.png`.
+
+Run headless unit tests (65 tests):
+```bash
+./gradlew :core:test
+```
+
+---
+
+## 🇲🇽 Español — Estructura Base del Proyecto
 
 Proyecto libGDX multi-módulo con Gradle en **Groovy** (`build.gradle`, no `.kts`).
 
