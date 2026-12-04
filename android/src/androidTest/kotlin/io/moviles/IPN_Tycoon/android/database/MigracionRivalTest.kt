@@ -12,7 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Verifica MIGRATION_4_5 y MIGRATION_5_6 sin fallbackToDestructiveMigration ni DatabaseProvider. */
+/** Verifica MIGRATION_4_5, MIGRATION_5_6 y MIGRATION_6_7 sin fallbackToDestructiveMigration ni DatabaseProvider. */
 @RunWith(AndroidJUnit4::class)
 class MigracionRivalTest {
 
@@ -59,9 +59,19 @@ class MigracionRivalTest {
         raw.close()
     }
 
+    /** El otro "v5" que existió en desarrollo: obras de cuadrillas pero sin rival. */
+    private fun crearBaseVersion5ConObras() {
+        crearBaseVersion4()
+        val raw = context.openOrCreateDatabase(nombreDb, Context.MODE_PRIVATE, null)
+        raw.execSQL("ALTER TABLE escuelas ADD COLUMN obrasJson TEXT NOT NULL DEFAULT ''")
+        raw.execSQL("UPDATE escuelas SET obrasJson = 'obras-de-prueba' WHERE slot = 1")
+        raw.version = 5
+        raw.close()
+    }
+
     private fun abrirConMigraciones() =
         Room.databaseBuilder(context, AppDatabase::class.java, nombreDb)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .allowMainThreadQueries()
             .build()
 
@@ -96,6 +106,34 @@ class MigracionRivalTest {
             assertEquals(600, fila.alumnosTotales)
             assertEquals("", fila.rivalJson)
             assertEquals(0, fila.reputacionBonus)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migracion5ConObrasA7ConservaObrasYAgregaRivalYReputacion() = runBlocking {
+        crearBaseVersion5ConObras()
+
+        val db = abrirConMigraciones()
+        try {
+            val fila = db.escuelaDao().getBySlot(1)
+            assertNotNull("La fila debe sobrevivir a la migracion", fila)
+            assertEquals("obras-de-prueba", fila!!.obrasJson)
+            assertEquals("", fila.rivalJson)
+            assertEquals(0, fila.reputacionBonus)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migracion4a7AgregaObrasVacias() = runBlocking {
+        crearBaseVersion4()
+
+        val db = abrirConMigraciones()
+        try {
+            assertEquals("", db.escuelaDao().getBySlot(1)!!.obrasJson)
         } finally {
             db.close()
         }

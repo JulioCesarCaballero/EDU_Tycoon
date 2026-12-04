@@ -7,6 +7,33 @@
 > casos en celulares físicos (08/11/2026). Equipo: Jesús Ángel González
 > Arellano (`jesusGoliat`) y Javier Gamez (`Javier-Gamez`).
 
+# PARTE 0: MATRIZ DE QA - EDIFICIOS FANTASMA, CONSTRUCCIÓN ANIMADA, CUADRILLAS Y VISTA COMPLETA DEL MAPA
+
+**Rama:** `feature/brandon-construccion-campus`  
+**Versión de la app:** `1.3.1` (versionCode `5`), build debug  
+**Dispositivo:** Samsung SM-A566E, Android 17 (API 37)  
+**Pruebas automatizadas:** 41 pruebas unitarias nuevas (`ConstruccionTest`, `VistaMapaTest`, `FantasmasEncimadosTest`, `MejorasTest`, `CuadrillasTest`)
+
+| ID | Caso de Prueba | Categoría | Pasos de Ejecución | Resultado Esperado | Resultado Observado | Estado |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **CP-OBRA-01** | Edificios sin comprar visibles como fantasmas | Flujo principal | 1. Iniciar partida.<br>2. Recorrer el mapa. | Cada terreno sin comprar muestra su edificio translúcido. | Los edificios sin comprar se ven como fantasmas. | ✅ APROBADO |
+| **CP-OBRA-02** | Construcción animada al comprar | Flujo principal | 1. Tocar un edificio sin comprar.<br>2. Comprarlo.<br>3. Esperar el tiempo de obra. | Grúa y trabajadores arman el edificio por bloques; la barra muestra el tiempo restante y el edificio se entrega al llegar a 0:00. | La obra avanza con contador, ESCOM se entrega, los alumnos pasan de 0 a 600 y aparece el aviso. | ✅ APROBADO |
+| **CP-OBRA-03** | Mejora con remodelación por zonas | Flujo principal | 1. Comprar ESCOM.<br>2. Mejorar a nivel 2. | La grúa retira lo anterior y coloca lo nuevo sin que aparezcan elementos de golpe al final. | La mejora corre de 0:59 a 0:00 sin pausas; ESCOM sube a nivel 2 y los alumnos pasan de 600 a 1.2K. | ✅ APROBADO |
+| **CP-OBRA-04** | Alejar la cámara hasta ver todo el terreno | Navegación | 1. Alejar el zoom al máximo. | El terreno completo cabe en pantalla. | Se ve el mapa completo. | ✅ APROBADO |
+| **CP-OBRA-05** | Transparencia gradual de fantasmas que tapan | Usabilidad | 1. Comprar ESCOM.<br>2. Acercarse a ESCOM.<br>3. Deslizar la cámara hacia Biológicas. | El fantasma se aclara al enfocar ESCOM y recupera opacidad al alejarse. | El cambio es gradual en ambos sentidos. | ✅ APROBADO |
+| **CP-OBRA-06** | Compra con saldo insuficiente | Estado alterno | 1. Abrir un edificio más caro que el saldo. | El botón queda deshabilitado, no inicia obra y el edificio sigue como fantasma. | Sin saldo suficiente no se permite comprar. | ✅ APROBADO |
+| **CP-OBRA-07** | Pausa y velocidad 2x durante la obra | Estado alterno | 1. Comprar un edificio.<br>2. Pausar, reanudar y cambiar a 2x. | La obra y su contador se detienen en pausa y avanzan al doble en 2x. | El contador se detiene en pausa y avanza al doble en 2x. | ✅ APROBADO |
+| **CP-OBRA-08** | Minimizar la app durante la obra | Ciclo de vida | 1. Comprar un edificio y anotar el tiempo.<br>2. Ir a Inicio, esperar 20 s y regresar. | La app regresa sin cierres y el contador descontó el tiempo fuera. | Al regresar, el contador descontó el tiempo fuera. | ✅ APROBADO |
+| **CP-OBRA-09** | Texto del sistema ampliado | Accesibilidad | 1. Subir el tamaño de fuente al máximo.<br>2. Comprar un edificio. | La barra y su texto siguen legibles y la ventana de compra es usable. | Con la letra al máximo, la barra y las ventanas se pueden usar. | ✅ APROBADO |
+| **CP-OBRA-10** | Cola de obras | Flujo principal | 1. Con 1 cuadrilla, encargar dos edificios. | El segundo muestra "En cola 1" y arranca solo al terminar el primero. | La obra en cola inicia sola al terminar la anterior. | ✅ APROBADO |
+| **CP-OBRA-11** | Contratar cuadrilla | Flujo principal | 1. Abrir OBRAS.<br>2. Contratar una cuadrilla con una obra en cola. | Se descuenta el costo y la obra en cola inicia. | Se contrata la segunda cuadrilla y el panel muestra 2. | ✅ APROBADO |
+| **CP-OBRA-12** | Terminar ya y cancelar | Estado alterno | 1. Tocar una obra y usar TERMINAR YA.<br>2. En otra, tocar CANCELAR dos veces. | TERMINAR YA cobra y entrega el edificio; cancelar devuelve el monto indicado y quita la obra. | TERMINAR YA y cancelar funcionan como se espera. | ✅ APROBADO |
+| **CP-OBRA-13** | Obras con la app cerrada | Ciclo de vida | 1. Encargar una obra.<br>2. Cerrar la app, esperar y abrir la misma partida. | El contador avanzó o la obra aparece terminada con su aviso. | Al reabrir la partida, la obra avanzó o terminó. | ✅ APROBADO |
+| **CP-OBRA-14** | Actualizar sin perder partidas | Compatibilidad | 1. Con una partida guardada en la versión anterior, instalar esta versión.<br>2. Cargarla. | La partida conserva dinero y edificios, con 1 cuadrilla y sin obras. | La partida guardada en main se carga correctamente tras instalar esta versión encima. | ✅ APROBADO |
+
+---
+
+# PARTE I: MATRIZ DE QA OFICIAL - ENTREGA 2 (ACTUALIZACIÓN GOOGLE PLAY)
 ## Entorno
 
 | Campo | Valor |

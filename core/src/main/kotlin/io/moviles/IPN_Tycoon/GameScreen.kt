@@ -19,6 +19,7 @@ import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.graphics.Pixmap
+import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.scenes.scene2d.InputEvent
@@ -43,10 +44,18 @@ import io.moviles.IPN_Tycoon.engine.EventEngine
 import io.moviles.IPN_Tycoon.engine.EventoEfecto
 import io.moviles.IPN_Tycoon.engine.GameCycleEngine
 import io.moviles.IPN_Tycoon.engine.GameEvent
+import io.moviles.IPN_Tycoon.engine.FantasmasEncimados
+import io.moviles.IPN_Tycoon.engine.GestorCuadrillas
+import io.moviles.IPN_Tycoon.engine.GestorObras
 import io.moviles.IPN_Tycoon.engine.HudMetricsHelper
+import io.moviles.IPN_Tycoon.engine.TiemposDeObra
+import io.moviles.IPN_Tycoon.engine.Trabajo
+import io.moviles.IPN_Tycoon.engine.VistaMapa
 import io.moviles.IPN_Tycoon.engine.OpcionDecision
 import io.moviles.IPN_Tycoon.engine.ProgressiveMoneyCounter
 import io.moviles.IPN_Tycoon.engine.VelocidadCiclo
+import io.moviles.IPN_Tycoon.engine.CicloDiaNoche
+import io.moviles.IPN_Tycoon.engine.RegistroDia
 import io.moviles.IPN_Tycoon.engine.Resultado
 import io.moviles.IPN_Tycoon.engine.RivalEngine
 import io.moviles.IPN_Tycoon.rival.MercadoAlumnos
@@ -91,7 +100,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private val cycleTimeController = CycleTimeController(cycleDuration)
 
     // ── Ajustes de Optimización ──────────────────────────────────────
-    private val maxZoom                = 7.0f
+    /** Depende de la pantalla: permite alejarse hasta ver el terreno completo. */
+    private var maxZoom                = VistaMapa.ZOOM_NORMAL
     private val maxZoomForLabels       = 4.0f
     private val maxZoomForFullBuildings = 5.8f
 
@@ -124,6 +134,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
         map?.let { IsometricTiledMapRenderer(it) }
     }
 
+    private val mapaLejano: MapaLejano? by lazy { map?.let { MapaLejano(it) } }
+
     private val layerIndicesToRender: IntArray by lazy {
         val m = map ?: return@lazy intArrayOf()
         (0 until m.layers.count)
@@ -138,6 +150,17 @@ class GameScreen(game: Main) : BaseScreen(game) {
         position.set(-436f, 1360f, 0f)
     }
     private var initialZoom = 5f
+    private val tempCamara = Vector3()
+    private val tempCentro = Vector3()
+    /** Para la transparencia de los fantasmas, un edificio en obra cuenta como comprado. */
+    private val estaComprado: (String) -> Boolean = {
+        PropiedadRepository.getPropiedad(it)?.comprada == true || GestorCuadrillas.estaActivo(it)
+    }
+    private val distanciaALaCamara: (String) -> Float = { id ->
+        val entry = renderEntries.firstOrNull { it.propiedad.id == id }
+        if (entry == null) Float.MAX_VALUE / 4f
+        else Vector2.dst(camera.position.x, camera.position.y, entry.bWorldX, entry.bWorldY + entry.propiedad.renderH / 2f)
+    }
     private val targetCameraPos = Vector3(-436f, 1360f, 0f)
 
     // ── OPTIMIZACIÓN: Screen-space rect para culling 2D barato ────────
@@ -182,9 +205,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
     // OPTIMIZACIÓN: Pre-resolvemos la textura en BuildingRenderInfo para
     // no llamar a getBuildingTexture() cada frame (evita hashmap lookup + lambda)
-    private fun getBuildingTexture(propiedad: Propiedad): Texture? {
+    private fun getBuildingTexture(propiedad: Propiedad, nivel: Int = propiedad.nivel): Texture? {
         val prefix = propiedad.texturePrefix ?: return null
-        val key    = "${prefix}lvl${propiedad.nivel}"
+        // Un edificio sin comprar usa el dibujo de nivel 1 para mostrarse como fantasma
+        val key    = "${prefix}lvl${nivel.coerceAtLeast(1)}"
         // getOrPut con valor ya computado evita la lambda en cache hit
         val cached = buildingTextureCache[key]
         if (cached != null) return cached
@@ -216,9 +240,16 @@ class GameScreen(game: Main) : BaseScreen(game) {
         tex.apply { setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear) }
     }
 
+    // ── Obras: construcción por bloques ───────────────────────────────
+    private val obraRenderer = ObraRenderer()
+
     // ── Diálogo ───────────────────────────────────────────────────────
     private var dialogoActor: DialogoActor? = null
-    private var currentInfoWindow: BuildingInfoWindow? = null
+    private var currentInfoWindow: VisWindow? = null
+    private var botonObras: TextButton? = null
+    /** Obras sin dibujo propio, para no reintentar su animación en cada cuadro. */
+    private val sinAnimacion = mutableSetOf<String>()
+    private var momentoDePausa = 0L
     private val backgroundTexture: Texture by lazy {
         Texture("background.png".toInternalFile()).apply {
             setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
@@ -250,6 +281,43 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private var rivalToastLabel:  Label? = null
     private var rivalToastTable:  Table? = null
     private val rivalTexCache     = HashMap<String, Pair<Int, Texture?>>()
+
+    // ── Ciclo día/noche ───────────────────────────────────────────────
+    private val cicloDiaNoche = CicloDiaNoche(ciclosPorDia = 4)
+    private val registroDia   = RegistroDia()
+    private var relojLabel:   Label? = null
+    private var lucesButton:  TextButton? = null
+    private var pixelBlancoTex: Texture? = null
+    private var brilloTex:      Texture? = null
+    private val colorNoche = Color(0.04f, 0.06f, 0.22f, 1f)
+    private val colorRelojNoche = Color(0.7f, 0.8f, 1f, 1f)
+
+    /** Estrellas en posiciones relativas de la pantalla (x, y en 0..1) y fase de parpadeo. */
+    private val estrellas: List<Triple<Float, Float, Float>> = kotlin.random.Random(7).let { rnd ->
+        List(160) { Triple(rnd.nextFloat(), rnd.nextFloat(), rnd.nextFloat() * 6.28f) }
+    }
+    private var tiempoCielo = 0f
+
+    /** Nube del cielo: textura, altura (0..1 de la pantalla), inicio, velocidad y tamaño. */
+    private class NubeCielo(val archivo: String, val y: Float, val x0: Float, val velocidad: Float, val escala: Float)
+    private val nubesCielo = listOf(
+        NubeCielo("nube_3.png", 0.86f, 0.05f, 0.010f, 1.10f),
+        NubeCielo("nube_1.png", 0.70f, 0.55f, 0.014f, 0.90f),
+        NubeCielo("nube_2.png", 0.55f, 0.25f, 0.018f, 0.70f),
+        NubeCielo("nube_1.png", 0.38f, 0.90f, 0.012f, 1.00f),
+        NubeCielo("nube_3.png", 0.20f, 0.40f, 0.009f, 1.20f),
+        NubeCielo("nube_2.png", 0.08f, 0.75f, 0.016f, 0.80f)
+    )
+    private val cieloTexturas = mutableMapOf<String, Texture>()
+    private val colorNube = Color()
+    private val ARCHIVOS_ESTRELLA = listOf("estrella_1.png", "estrella_2.png", "estrella_3.png", "estrella_3.png")
+
+    private fun texturaCielo(archivo: String): Texture =
+        cieloTexturas.getOrPut(archivo) {
+            Texture("Cielo/$archivo".toInternalFile()).apply {
+                setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+            }
+        }
 
     // ── Estado ────────────────────────────────────────────────────────
     var modoCarga: Boolean = false
@@ -493,6 +561,11 @@ class GameScreen(game: Main) : BaseScreen(game) {
         decisionWindow  = null
         activeHudWindow = null
         decisionEngine.reset()
+        cicloDiaNoche.reiniciar()
+        registroDia.reiniciar()
+
+        // Una obra que se quedó a medias aparece terminada
+        terminarObras()
 
         val multiplexer = InputMultiplexer()
         multiplexer.addProcessor(stage)
@@ -542,14 +615,17 @@ class GameScreen(game: Main) : BaseScreen(game) {
                             val rawName   = obj.name ?: ""
                             val propId    = puntosAPropiedad[rawName] ?: rawName
                             val propiedad = PropiedadRepository.getPropiedad(propId) ?: return false
-
-                            currentInfoWindow = BuildingInfoWindow(propiedad) {
-                                // Invalidar HUD y refrescar la textura cacheada del entry
-                                hudDirty = true
-                                invalidateRenderEntry(propId)
-                                Gdx.app.log("GAME", "${propiedad.nombre} → nivel ${propiedad.nivel}")
+                            // Con una obra encargada se abre su detalle en lugar de la ficha
+                            if (GestorCuadrillas.trabajo(propiedad.id) != null) {
+                                abrirObra(propiedad.id)
+                                return true
                             }
-                            currentInfoWindow?.show(stage)
+                            // La animación de cierre todavía está corriendo
+                            if (GestorObras.obra(propiedad.id) != null) return true
+
+                            val ficha = BuildingInfoWindow(propiedad) { alCambiarObras() }
+                            currentInfoWindow = ficha
+                            ficha.show(stage)
                             return true
                         }
                     }
@@ -558,7 +634,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
             }
 
             override fun pan(x: Float, y: Float, deltaX: Float, deltaY: Float): Boolean {
-                targetCameraPos.add(-deltaX * camera.zoom, deltaY * camera.zoom, 0f)
+                // Con el terreno completo a la vista no hay a dónde moverse
+                if (VistaMapa.mezclaCentro(camera.zoom, maxZoom) < 0.99f) {
+                    targetCameraPos.add(-deltaX * camera.zoom, deltaY * camera.zoom, 0f)
+                }
                 return true
             }
 
@@ -576,6 +655,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
 
         prepararRenderEntries()
         setupHUD()
+        sincronizarObras()
     }
 
     /**
@@ -586,6 +666,95 @@ class GameScreen(game: Main) : BaseScreen(game) {
         renderEntries.find { it.propiedad.id == propId }?.let { entry ->
             entry.cachedTex = getBuildingTexture(entry.propiedad)
         }
+    }
+
+    // ── Obras y cuadrillas ───────────────────────────────────────────
+
+    /** Arranca la animación de las obras en curso que aún no la tengan y las pone al día. */
+    private fun sincronizarObras() {
+        GestorCuadrillas.activos.forEach { trabajo ->
+            if (GestorObras.obra(trabajo.propiedadId) == null && trabajo.propiedadId !in sinAnimacion) {
+                iniciarObra(trabajo)
+            }
+            GestorObras.obra(trabajo.propiedadId)?.sincronizar(trabajo.transcurrido, trabajo.duracion)
+        }
+    }
+
+    private fun iniciarObra(trabajo: Trabajo) {
+        val entry = renderEntries.find { it.propiedad.id == trabajo.propiedadId } ?: return
+        val destino = getBuildingTexture(entry.propiedad, trabajo.nivelDestino)
+        obraRenderer.iniciar(entry.propiedad, destino, entry.cachedTex, trabajo.nivelDestino)
+        if (GestorObras.obra(trabajo.propiedadId) == null) sinAnimacion.add(trabajo.propiedadId)
+    }
+
+    /** Actualiza dibujos, avisa y guarda cuando una o varias obras quedan listas. */
+    private fun anunciarTerminadas() {
+        val terminadas = GestorCuadrillas.consumirTerminadas()
+        if (terminadas.isEmpty()) return
+        terminadas.forEach {
+            invalidateRenderEntry(it.propiedadId)
+            GestorObras.obra(it.propiedadId)?.finalizar()
+            sinAnimacion.remove(it.propiedadId)
+        }
+        hudDirty = true
+        AudioManager.reproducirSonidoDinero()
+        showObraToast(terminadas)
+        autoGuardado.guardarAhora()
+    }
+
+    private fun alCambiarObras() {
+        hudDirty = true
+        autoGuardado.guardarAhora()
+    }
+
+    private fun alCancelarObra(propId: String) {
+        GestorObras.quitar(propId)
+        obraRenderer.liberar(propId)
+        sinAnimacion.remove(propId)
+        alCambiarObras()
+    }
+
+    private fun abrirObra(propId: String) {
+        currentInfoWindow?.remove()
+        val ventana = VentanaObra(propId, ::alCambiarObras, ::alCancelarObra)
+        currentInfoWindow = ventana
+        stage.addActor(ventana)
+    }
+
+    private fun abrirCuadrillas() {
+        if (decisionWindow != null) return
+        currentInfoWindow?.remove()
+        val ventana = VentanaCuadrillas(::abrirObra, ::alCambiarObras)
+        currentInfoWindow = ventana
+        stage.addActor(ventana)
+    }
+
+    /** Quita las animaciones; las obras siguen con las cuadrillas. */
+    private fun terminarObras() {
+        GestorObras.reiniciar()
+        obraRenderer.limpiar()
+        sinAnimacion.clear()
+    }
+
+    /** Dónde se dibuja un edificio según el zoom (LOD). */
+    private fun areaDe(entry: RenderEntry): AreaEdificio {
+        val p = entry.propiedad
+        val zoom = camera.zoom
+        var drawY = entry.bWorldY
+        var scale = 1f
+
+        // LOD + Fix visual para Edificios generales
+        if (zoom > maxZoomForFullBuildings) {
+            scale = 0.72f
+            // Subir un poco los edificios 1 y 2 cuando se encogen para que no se hundan
+            smallBuildingYOffset[p.id]?.let { offset ->
+                drawY += offset * (zoom.coerceAtMost(VistaMapa.ZOOM_NORMAL) - maxZoomForFullBuildings) / 2f
+            }
+        }
+
+        val w = p.renderW * scale
+        // Centrar horizontalmente al escalar (usando el centro original bWorldX)
+        return AreaEdificio(entry.bDrawX + (p.renderW - w) * 0.5f, drawY, w, p.renderH * scale)
     }
 
     /**
@@ -602,7 +771,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
         if (useSmallScale) {
             scale = 0.72f
             smallBuildingYOffset[p.id]?.let { offset ->
-                drawY += offset * (zoom - maxZoomForFullBuildings) / 2f
+                drawY += offset * (zoom.coerceAtMost(VistaMapa.ZOOM_NORMAL) - maxZoomForFullBuildings) / 2f
             }
         }
 
@@ -664,6 +833,9 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 cachedTex  = getBuildingTexture(propiedad)
             ))
         }
+
+        // De atrás hacia adelante, para que los fantasmas no tapen a los edificios de enfrente
+        renderEntries.sortByDescending { it.bWorldY }
 
         // Precalcular acumuladores para el HUD
         recalcularHUDCache()
@@ -801,6 +973,34 @@ class GameScreen(game: Main) : BaseScreen(game) {
         }
         stage.addActor(hudTable)
 
+        val obrasBoton = TextButton("OBRAS", skin).apply { onChange { abrirCuadrillas() } }
+        botonObras = obrasBoton
+        stage.addActor(Table().apply {
+            setFillParent(true)
+            bottom().left()
+            add(obrasBoton).width(150f).height(44f).pad(12f)
+        })
+
+        // ── Reloj del día y botón de luces nocturnas ──
+        val relojBg = skin.newDrawable("white", Color(0f, 0f, 0f, 0.55f))
+        relojLabel = Label("Día 1 · 06:00", Label.LabelStyle(font, Color.WHITE))
+        lucesButton = TextButton("Encender luces", skin).apply {
+            color = Color.GOLD
+            isVisible = false
+            onChange { intentarEncenderLuces() }
+        }
+        val relojTable = Table().apply {
+            setFillParent(true)
+            top().left()
+            add(Table().apply {
+                background = relojBg
+                pad(6f, 10f, 6f, 10f)
+                add(relojLabel).padRight(10f)
+                add(lucesButton).height(32f)
+            }).padTop(70f).padLeft(10f)
+        }
+        stage.addActor(relojTable)
+
         // Capa de monedas voladoras encima del HUD
         coinAnimator.attachToStage(stage)
         moneyCounter.reset(GameState.dinero)
@@ -814,6 +1014,7 @@ class GameScreen(game: Main) : BaseScreen(game) {
         if (modoCarga) {
             actualizarCamara()      // También llama updateScreenRect()
             renderizarMundo(delta)
+            dibujarNoche()
             actualizarCicloDeJuego(delta)
             coinAnimator.update(
                 delta = delta,
@@ -835,7 +1036,10 @@ class GameScreen(game: Main) : BaseScreen(game) {
     }
 
     private fun actualizarCamara() {
-        camera.position.lerp(targetCameraPos, 0.2f)
+        // Al alejarse de más, la vista se va centrando en el mapa; al acercarse regresa
+        val mezcla = VistaMapa.mezclaCentro(camera.zoom, maxZoom)
+        tempCamara.set(targetCameraPos).lerp(tempCentro.set(VistaMapa.CENTRO_X, VistaMapa.CENTRO_Y, 0f), mezcla)
+        camera.position.lerp(tempCamara, 0.2f)
         camera.update()
         renderer?.setView(camera)
         // OPTIMIZACIÓN: Actualizar el rect de culling 2D una vez por frame
@@ -845,46 +1049,46 @@ class GameScreen(game: Main) : BaseScreen(game) {
     private fun renderizarMundo(delta: Float) {
         val r = renderer ?: return
         val zoom = camera.zoom
-        r.render(layerIndicesToRender)
+        dibujarCielo(r.batch, delta)
+        val lejano = mapaLejano
+        if (zoom > VistaMapa.ZOOM_NORMAL && lejano != null) {
+            r.batch.begin()
+            lejano.dibujar(r.batch)
+            r.batch.end()
+        } else {
+            r.render(layerIndicesToRender)
+        }
 
         r.batch.begin()
         try {
             r.batch.color = Color.WHITE
 
-            val drawLabels    = zoom <= maxZoomForLabels
-            val useSmallScale = zoom > maxZoomForFullBuildings
+            val drawLabels = zoom <= maxZoomForLabels
 
-            // ====================== EDIFICIOS COMPRADOS ======================
+            // ====================== EDIFICIOS (fantasma, en obra o comprados) ======================
             for (entry in renderEntries) {
                 val p = entry.propiedad
+                // Edificio del Instituto Rival: se dibuja con su textura y tinte rojo
                 val rivalNivel = if (p.comprada) 0 else RivalState.nivel(p.id)
-                if (!p.comprada && rivalNivel == 0) continue
-
                 val tex = (if (rivalNivel > 0) rivalTexture(p, rivalNivel) else entry.cachedTex) ?: continue
 
                 // Culling 2D usando coordenadas del EDIFICIO
                 if (!isVisible(entry.bWorldX, entry.bWorldY, p.renderW, p.renderH)) continue
 
-                var drawY = entry.bWorldY
-                var scale = 1f
-
-                // LOD + Fix visual para Edificios generales
-                if (useSmallScale) {
-                    scale = 0.72f
-                    // Subir un poco los edificios 1 y 2 cuando se encogen para que no se hundan
-                    smallBuildingYOffset[p.id]?.let { offset ->
-                        drawY += offset * (zoom - maxZoomForFullBuildings) / 2f
+                val area = areaDe(entry)
+                when {
+                    obraRenderer.tieneObra(p.id) -> obraRenderer.dibujarEdificio(r.batch, p.id, area)
+                    rivalNivel > 0 -> {
+                        r.batch.setColor(1f, 0.55f, 0.55f, 1f)
+                        r.batch.draw(tex, area.x, area.y, area.ancho, area.alto)
+                        r.batch.color = Color.WHITE
+                    }
+                    p.comprada -> r.batch.draw(tex, area.x, area.y, area.ancho, area.alto)
+                    else -> {
+                        val opacidad = FantasmasEncimados.opacidad(p.id, zoom, estaComprado, distanciaALaCamara)
+                        obraRenderer.dibujarFantasma(r.batch, tex, area, opacidad)
                     }
                 }
-
-                val w = p.renderW * scale
-                val h = p.renderH * scale
-                // Centrar horizontalmente al escalar (usando el centro original bWorldX)
-                val drawX = entry.bDrawX + (p.renderW - w) * 0.5f
-
-                if (rivalNivel > 0) r.batch.setColor(1f, 0.55f, 0.55f, 1f)
-                r.batch.draw(tex, drawX, drawY, w, h)
-                if (rivalNivel > 0) r.batch.color = Color.WHITE
             }
 
             // ====================== ETIQUETAS (solo si cerca) ======================
@@ -892,7 +1096,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 // PASO B: Fondos de etiquetas (no comprados)
                 r.batch.color = Color.WHITE
                 for (entry in renderEntries) {
-                    if (entry.propiedad.comprada || RivalState.posee(entry.propiedad.id)) continue
+                    if (entry.propiedad.comprada || obraRenderer.tieneObra(entry.propiedad.id) ||
+                        RivalState.posee(entry.propiedad.id)) continue
                     // Culling 2D usando coordenadas de la ETIQUETA
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW * 0.9f, entry.nameBgH * 0.9f)) continue
                     r.batch.draw(
@@ -907,12 +1112,36 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 // PASO C: Textos (la fuente mantiene el color internamente)
                 worldFont.color = if (ThemeManager.isViceCity) ViceThemeUi.colorOf(ThemeManager.palette.warmYellow) else Color.GOLD
                 for (entry in renderEntries) {
-                    if (entry.propiedad.comprada || RivalState.posee(entry.propiedad.id)) continue
+                    if (entry.propiedad.comprada || obraRenderer.tieneObra(entry.propiedad.id) ||
+                        RivalState.posee(entry.propiedad.id)) continue
                     val layout = entry.nameLayout ?: continue
                     // Culling 2D usando coordenadas de la ETIQUETA
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW, entry.nameBgH)) continue
                     worldFont.draw(r.batch, layout, entry.nameTextX, entry.nameTextY)
                 }
+            }
+
+            // ====================== OBRAS: grúa, bloques, trabajadores y progreso ======================
+            for (entry in renderEntries) {
+                if (obraRenderer.tieneObra(entry.propiedad.id)) {
+                    obraRenderer.dibujarEfectos(r.batch, entry.propiedad.id, areaDe(entry))
+                }
+            }
+
+            // Turno de las obras que esperan cuadrilla (y tiempo de las que no tienen dibujo)
+            for (entry in renderEntries) {
+                val trabajo = GestorCuadrillas.trabajo(entry.propiedad.id) ?: continue
+                if (obraRenderer.tieneObra(entry.propiedad.id)) continue
+                val turno = GestorCuadrillas.posicionEnCola(entry.propiedad.id)
+                val texto = if (turno > 0) "En cola $turno" else "En obra ${TiemposDeObra.texto(trabajo.restante)}"
+                if (!isVisible(entry.bWorldX, entry.bWorldY, entry.propiedad.renderW, entry.propiedad.renderH)) continue
+                val layout = GlyphLayout(worldFont, texto)
+                val x = entry.lWorldX
+                val y = entry.lWorldY + entry.nameBgH * 1.2f
+                r.batch.color = Color.WHITE
+                r.batch.draw(labelBgTexture, x - layout.width / 2f - 40f, y - layout.height / 2f - 20f, layout.width + 80f, layout.height + 40f)
+                worldFont.color = Color.ORANGE
+                worldFont.draw(r.batch, texto, x - layout.width / 2f, y + layout.height / 2f)
             }
 
             // Tutorial highlight
@@ -936,7 +1165,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
                 if (!BuildingIncomeManager.tieneIngresoListo(entry.propiedad.id)) continue
 
                 val bubblePos = calcularPosicionBurbuja(entry)
-                val baseSize = 360f * bubblePulse
+                // Con la vista muy alejada la burbuja crece para que se siga viendo
+                val baseSize = 360f * bubblePulse * (zoom / VistaMapa.ZOOM_NORMAL).coerceAtLeast(1f)
                 val drawBX = bubblePos.x - baseSize / 2f
                 val drawBY = bubblePos.y + bobOffset - baseSize / 2f
 
@@ -987,11 +1217,19 @@ class GameScreen(game: Main) : BaseScreen(game) {
             cycleEngine.advanceCycle()
             hudDirty = true   // El ciclo avanza semestre y eventos → invalidar caché HUD
             autoGuardado.alTerminarCiclo()
+            if (cicloDiaNoche.esAmanecer(GameState.ciclosJugados)) mostrarResumenDelDia()
         }
 
         // Actualizar ciclos independientes por edificio respetando la velocidad seleccionada (1x / 2x / PAUSA)
         if (!bloqueado && !cycleTimeController.estaPausado) {
-            val completados = BuildingIncomeManager.actualizar(delta * cycleTimeController.velocidadActual.multiplicador)
+            GestorCuadrillas.avanzar(delta * cycleTimeController.velocidadActual.multiplicador)
+            anunciarTerminadas()
+            sincronizarObras()
+            GestorObras.actualizar(delta * cycleTimeController.velocidadActual.multiplicador)
+                .forEach { obraRenderer.liberar(it) }
+            val completados = BuildingIncomeManager.actualizar(
+                delta * cycleTimeController.velocidadActual.multiplicador * multiplicadorNoche()
+            )
             if (completados.isNotEmpty()) {
                 hudDirty = true
             }
@@ -1003,6 +1241,11 @@ class GameScreen(game: Main) : BaseScreen(game) {
      * Solo recalcula si hudDirty = true (al comprar/mejorar/fin de ciclo).
      */
     private fun actualizarIndicadoresHUD(delta: Float) {
+        // También en pausa: una obra puede terminarse pagando o mientras la app estuvo en segundo plano
+        anunciarTerminadas()
+        sincronizarObras()
+        botonObras?.setText("OBRAS ${GestorCuadrillas.ocupadas}/${GestorCuadrillas.cuadrillas}" +
+            if (GestorCuadrillas.cola.isEmpty()) "" else " +${GestorCuadrillas.cola.size}")
         // El rival se puede encender o apagar desde el menú con la partida abierta.
         val rivalActivo = Configuracion.rivalActivo
         if (rivalActivo != lastRivalActivo) {
@@ -1035,19 +1278,217 @@ class GameScreen(game: Main) : BaseScreen(game) {
             progreso = cycleTimeController.progreso(),
             velocidad = cycleTimeController.velocidadActual
         )
+        // Reloj del día y botón de luces
+        val hora   = horaActual()
+        val noche  = cicloDiaNoche.esNoche(hora)
+        val luces  = cicloDiaNoche.lucesEncendidas(GameState.ciclosJugados)
+        val dia    = cicloDiaNoche.dia(GameState.ciclosJugados)
+        val estado = when {
+            !noche -> ""
+            luces  -> "  ·  Noche (luces encendidas)"
+            else   -> "  ·  Noche: ingresos -50%"
+        }
+        relojLabel?.setText("Día $dia  ·  ${cicloDiaNoche.textoHora(hora)}$estado")
+        relojLabel?.color = if (noche) colorRelojNoche else Color.WHITE
+        lucesButton?.let { btn ->
+            btn.isVisible = noche && !luces
+            val texto = "Encender luces \$${formatMoney(costoLucesActual())}"
+            if (btn.text.toString() != texto) btn.setText(texto)
+        }
+        registroDia.observar(GameState.dinero, reputation, dia)
+    }
+
+    // ── Ciclo día/noche ───────────────────────────────────────────────
+    private fun horaActual(): Float =
+        cicloDiaNoche.hora(GameState.ciclosJugados, cycleTimeController.progreso())
+
+    private fun multiplicadorNoche(): Float =
+        cicloDiaNoche.multiplicadorProduccion(GameState.ciclosJugados, cycleTimeController.progreso())
+
+    private fun edificiosComprados(): Int =
+        PropiedadRepository.propiedades.values.count { it.comprada }
+
+    private fun costoLucesActual(): Long = cicloDiaNoche.costoLuces(edificiosComprados())
+
+    private fun intentarEncenderLuces() {
+        val costo = costoLucesActual()
+        val ok = cicloDiaNoche.encenderLuces(
+            GameState.ciclosJugados, cycleTimeController.progreso(), edificiosComprados()
+        )
+        if (ok) {
+            hudDirty = true
+            mostrarAvisoNoche("Luces encendidas", "-\$${formatMoney(costo)}  —  Los edificios producen al 100% esta noche.", Color.GOLD)
+        } else {
+            mostrarAvisoNoche("No alcanza el dinero", "Encender las luces cuesta \$${formatMoney(costo)}.", Color.RED)
+        }
+    }
+
+    private fun mostrarResumenDelDia() {
+        if (!registroDia.iniciado) return
+        val rep = GameState.reputacionTotal(calcularProgresoEdificios())
+        val resumen = registroDia.cerrar(GameState.dinero, rep)
+        ResumenDiaWindow(resumen).show(stage)
+        registroDia.iniciar(cicloDiaNoche.dia(GameState.ciclosJugados), GameState.dinero, rep)
+    }
+
+    private fun pixelBlanco(): Texture = pixelBlancoTex ?: run {
+        val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
+        pixmap.setColor(Color.WHITE)
+        pixmap.fill()
+        Texture(pixmap).also { pixmap.dispose(); pixelBlancoTex = it }
+    }
+
+    /** Degradado radial blanco para el brillo cálido de las ventanas. */
+    private fun brillo(): Texture = brilloTex ?: run {
+        val n = 128
+        val pixmap = Pixmap(n, n, Pixmap.Format.RGBA8888)
+        pixmap.blending = Pixmap.Blending.None
+        for (py in 0 until n) for (px in 0 until n) {
+            val dx = (px - n / 2f) / (n / 2f)
+            val dy = (py - n / 2f) / (n / 2f)
+            val a = (1f - (dx * dx + dy * dy)).coerceIn(0f, 1f)
+            pixmap.setColor(1f, 1f, 1f, a * a)
+            pixmap.drawPixel(px, py)
+        }
+        Texture(pixmap).also {
+            it.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+            pixmap.dispose()
+            brilloTex = it
+        }
+    }
+
+    /**
+     * Fondo fuera del mapa: cambia de color con la hora y de noche aparecen estrellas.
+     * Así el ciclo se nota aunque la cámara esté lejos.
+     */
+    private fun dibujarCielo(batch: com.badlogic.gdx.graphics.g2d.Batch, delta: Float) {
+        tiempoCielo += delta
+        val hora = horaActual()
+        val cielo = cicloDiaNoche.colorCielo(hora)
+        batch.begin()
+        batch.setColor(cielo.r, cielo.g, cielo.b, 1f)
+        batch.draw(pixelBlanco(), screenRect.x, screenRect.y, screenRect.width, screenRect.height)
+
+        // Estrellas (sprites en assets/Cielo): tamaño constante en pantalla
+        val brillo = cicloDiaNoche.brilloEstrellas(hora)
+        if (brillo > 0.05f) {
+            estrellas.forEachIndexed { i, (sx, sy, fase) ->
+                val tex = texturaCielo(ARCHIVOS_ESTRELLA[i % ARCHIVOS_ESTRELLA.size])
+                val tam = tex.width * 2.5f * camera.zoom
+                val parpadeo = 0.55f + 0.45f * MathUtils.sin(tiempoCielo * 2f + fase)
+                batch.setColor(1f, 1f, 1f, brillo * parpadeo)
+                batch.draw(
+                    tex,
+                    screenRect.x + sx * screenRect.width - tam / 2f,
+                    screenRect.y + sy * screenRect.height - tam / 2f,
+                    tam, tam
+                )
+            }
+        }
+
+        // Nubes que cruzan despacio; toman el color del cielo y se oscurecen de noche
+        val noche = brillo
+        colorNube.set(
+            (0.6f + 0.4f * cielo.r) * (1f - 0.55f * noche),
+            (0.6f + 0.4f * cielo.g) * (1f - 0.55f * noche),
+            (0.6f + 0.4f * cielo.b) * (1f - 0.45f * noche),
+            0.95f - 0.25f * noche
+        )
+        batch.color = colorNube
+        for (nube in nubesCielo) {
+            val tex = texturaCielo(nube.archivo)
+            val w = screenRect.width * 0.22f * nube.escala
+            val h = w * tex.height / tex.width
+            val fx = ((nube.x0 + tiempoCielo * nube.velocidad) % 1.4f) - 0.2f
+            batch.draw(
+                tex,
+                screenRect.x + fx * screenRect.width - w / 2f,
+                screenRect.y + nube.y * screenRect.height - h / 2f,
+                w, h
+            )
+        }
+        batch.color = Color.WHITE
+        batch.end()
+    }
+
+    /** Oscurece el mapa de noche y enciende un brillo cálido en los edificios comprados. */
+    private fun dibujarNoche() {
+        val r = renderer ?: return
+        val hora = horaActual()
+        val oscuridad = cicloDiaNoche.oscuridad(hora)
+        val calido    = cicloDiaNoche.tinteCalido(hora)
+        if (oscuridad <= 0.01f && calido <= 0.01f) return
+        val luces = cicloDiaNoche.lucesEncendidas(GameState.ciclosJugados)
+        val batch = r.batch
+
+        batch.begin()
+        batch.setColor(colorNoche.r, colorNoche.g, colorNoche.b, if (luces) oscuridad * 0.6f else oscuridad)
+        batch.draw(pixelBlanco(), screenRect.x, screenRect.y, screenRect.width, screenRect.height)
+
+        // Tinte naranja del atardecer y del amanecer
+        if (calido > 0.01f) {
+            batch.setColor(1f, 0.55f, 0.25f, calido)
+            batch.draw(pixelBlanco(), screenRect.x, screenRect.y, screenRect.width, screenRect.height)
+        }
+
+        // Brillo aditivo: más fuerte con las luces encendidas
+        val intensidad = (oscuridad / CicloDiaNoche.OSCURIDAD_MAX) * (if (luces) 0.55f else 0.22f)
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        batch.setColor(1f, 0.78f, 0.38f, intensidad)
+        for (entry in renderEntries) {
+            val p = entry.propiedad
+            if (!p.comprada) continue
+            val w = p.renderW * 0.8f
+            val h = p.renderH * 0.6f
+            val y = entry.bWorldY + p.renderH * 0.15f
+            if (!isVisible(entry.bWorldX, y + h / 2f, w, h)) continue
+            batch.draw(brillo(), entry.bWorldX - w / 2f, y, w, h)
+        }
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        batch.color = Color.WHITE
+        batch.end()
+    }
+
+    private fun mostrarAvisoNoche(titulo: String, texto: String, color: Color) {
+        val toast = eventTable ?: return
+        eventTituloLabel?.setText(titulo)
+        eventTituloLabel?.setColor(color)
+        eventEfectoLabel?.setText(texto)
+        eventEfectoLabel?.setColor(Color.WHITE)
+        toast.clearActions()
+        toast.color.a = 0f
+        toast.invalidateHierarchy(); toast.pack()
+        toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.22f)
+        toast.addAction(Actions.sequence(
+            Actions.fadeIn(0.25f), Actions.delay(3f), Actions.fadeOut(0.4f)
+        ))
     }
 
     // ── Ciclo de vida: guardar al pausar la app o salir de la partida ─
     /** La app pasa a segundo plano (botón Home, llamada, cambiar de app). */
     override fun pause() {
         super.pause()
-        if (modoCarga) autoGuardado.guardarAhora()
+        if (modoCarga) {
+            autoGuardado.guardarAhora()
+            momentoDePausa = System.currentTimeMillis()
+        }
+    }
+
+    /** Al volver, las cuadrillas cuentan el tiempo que la app estuvo en segundo plano. */
+    override fun resume() {
+        super.resume()
+        if (momentoDePausa > 0L) {
+            GestorCuadrillas.avanzar((System.currentTimeMillis() - momentoDePausa) / 1000f)
+            momentoDePausa = 0L
+        }
     }
 
     /** Se sale de la partida (menú principal o botón Atrás). */
     override fun hide() {
         super.hide()
         if (modoCarga) autoGuardado.guardarAhora()
+        momentoDePausa = 0L
+        terminarObras()
     }
 
     // ── Resize / Dispose ──────────────────────────────────────────────
@@ -1056,11 +1497,20 @@ class GameScreen(game: Main) : BaseScreen(game) {
         dialogoActor?.setSize(stage.width, stage.height)
         camera.viewportWidth  = width.toFloat()
         camera.viewportHeight = height.toFloat()
+        maxZoom = VistaMapa.zoomMaximo(camera.viewportWidth, camera.viewportHeight)
+        if (camera.zoom > maxZoom) {
+            camera.zoom = maxZoom
+            initialZoom = maxZoom
+        }
         camera.update()
     }
 
     override fun dispose() {
         super.dispose()
+        pixelBlancoTex?.dispose()
+        brilloTex?.dispose()
+        cieloTexturas.values.forEach { it.dispose() }
+        cieloTexturas.clear()
         backgroundTexture.dispose()
         menuIconTexture.dispose()
         highlightTexture.dispose()
@@ -1069,6 +1519,8 @@ class GameScreen(game: Main) : BaseScreen(game) {
         topHudBar?.dispose()
         worldFont.dispose()
         labelBgTexture.dispose()
+        obraRenderer.dispose()
+        mapaLejano?.dispose()
         buildingTextureCache.values.forEach { it?.dispose() }
         buildingTextureCache.clear()
         map?.dispose()
@@ -1152,6 +1604,25 @@ class GameScreen(game: Main) : BaseScreen(game) {
         toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.22f)
         toast.addAction(Actions.sequence(
             Actions.fadeIn(0.25f), Actions.delay(5f), Actions.fadeOut(0.4f)
+        ))
+    }
+
+    private fun showObraToast(terminadas: List<Trabajo>) {
+        val toast = eventTable ?: return
+        val nombres = terminadas.mapNotNull { PropiedadRepository.getPropiedad(it.propiedadId)?.nombre }
+        eventTituloLabel?.setText(if (nombres.size == 1) "Obra terminada" else "${nombres.size} obras terminadas")
+        eventTituloLabel?.setColor(Color.GREEN)
+        eventEfectoLabel?.setText(
+            if (terminadas.size == 1 && terminadas[0].esMejora) "${nombres.joinToString()} subió a nivel ${terminadas[0].nivelDestino}"
+            else nombres.joinToString()
+        )
+        eventEfectoLabel?.setColor(Color.WHITE)
+        toast.clearActions()
+        toast.color.a = 0f
+        toast.invalidateHierarchy(); toast.pack()
+        toast.setPosition((stage.width - toast.width) / 2f, stage.height * 0.22f)
+        toast.addAction(Actions.sequence(
+            Actions.fadeIn(0.25f), Actions.delay(4f), Actions.fadeOut(0.4f)
         ))
     }
 
