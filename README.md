@@ -40,17 +40,74 @@
 | <img src="assets/campus_rework/fence_white.png" width="76" alt="White Picket Fence" /> | `assets/campus_rework/fence_white.png` | PNG 128×64 | Phase 3 (Rework) | *Sims 3*-style white picket fence framing purchased campus lots. |
 | <img src="assets/menuicon.png" width="48" alt="Menu Icon" /> | `assets/menuicon.png` / `assets/coin.wav` | PNG / WAV | Base / Phase 1–2 | Pause menu trigger (tinted Coral Pink in Vice City) & coin collection audio SFX. |
 
-### 📸 In-Game Evidence Gallery (EN — Before vs. After)
+### 📸 In-Game Evidence Gallery — Before vs. After (EN)
 
-> 📁 Screenshot slot directory: **[`docs/evidencia/entrega-3/`](docs/evidencia/entrega-3/README.md)** (will render automatically once gameplay captures are added in the next commit):
+#### 1. Direct Comparisons: Before (`EDU-Tycoon Anterior`) vs. After (`EDU-Tycoon Next-Gen`)
 
-| Phase 1: Flying Coins & Interactive HUD | Phase 2: Vice City Theme (Gradient Grass & BuckMe) |
+| Before: Black Void & Tiny Building (`EDU-Tycoon Anterior`) | After: Continuous *Sims 3* Terrain, Trees & 60 FPS (`next-gen-campus-rework`) |
 | :---: | :---: |
-| <img src="docs/evidencia/entrega-3/despues_monedas_volando_hud.jpg" width="340" /><br><sub>Coins flying into the bouncing Money box with clickable HUD pills.</sub> | <img src="docs/evidencia/entrega-3/vice_city_pasto_y_buckme.jpg" width="340" /><br><sub>`Jason Duval` / `Lucia Caminos`: Vice City gradient grass + BuckMe bubbles & coins.</sub> |
+| <img src="docs/evidencia/entrega-3/antes/antes_elementos_pequenos_fondo_negro.jpg" width="440" alt="Before black void" /><br><sub>**Before:** Massive black void covering most of the screen, tiny building proportion, plain text HUD, and severe zoom-out FPS drops.</sub> | <img src="docs/evidencia/entrega-3/despues/despues_terreno_rework_sims3.jpg" width="440" alt="After Sims 3 terrain" /><br><sub>**After:** Zero black void, lush mipmapped *Sims 3* grass, crisp lot borders, autumn/cypress/leafy trees, flowering bushes, and locked 60 FPS navigation.</sub> |
 
-| Phase 3: Before (Zoom-Out Black Void & Lag) | Phase 3: After (*Sims 3* Rework & Fluid 60 FPS) |
+| Before: Flat Unfriendly Terrain & Old HUD | After: Flying Coins Animation, Bouncing HUD & Enlarged Buildings |
 | :---: | :---: |
-| <img src="docs/evidencia/entrega-3/antes_mapa_zoom_out_negro.jpg" width="340" /><br><sub>**Before:** Black void around campus, heavy FPS drops, sluggish drag.</sub> | <img src="docs/evidencia/entrega-3/despues_mapa_sims3_fluido.jpg" width="340" /><br><sub>**After:** Continuous green terrain, enlarged buildings, trees, fences & 60 FPS drag.</sub> |
+| <img src="docs/evidencia/entrega-3/antes/antes_terreno_mala_proporcion.jpg" width="440" alt="Before poor proportion" /><br><sub>**Before:** Flat empty tiles, black corner edges, small building sprite, and non-interactive text bar.</sub> | <img src="docs/evidencia/entrega-3/despues/despues_animacion_monedas_volando.jpg" width="440" alt="After flying coins" /><br><sub>**After:** 8+ coins flying in Bézier arcs from Café Lvl 2 into the bouncing Money pill, enlarged ESCOM & Café with white picket fences, and sleek rounded HUD.</sub> |
+
+| Before: Empty Green Diamond & Black Sidebars | After: Vice City Easter Egg (`Lucia Caminos` / `Jason Duval`) |
+| :---: | :---: |
+| <img src="docs/evidencia/entrega-3/antes/antes_terreno_verde_plano.jpg" width="440" alt="Before flat green" /><br><sub>**Before:** Plain featureless grass and exposed black borders when zooming out.</sub> | <img src="docs/evidencia/entrega-3/despues/despues_vice_city_buckme_burbujas.jpg" width="440" alt="After Vice City BuckMe" /><br><sub>**After:** Textured Vice City gradient grass, neon **BuckMe** floating bubbles, Vice City HUD with BuckMe & gradient students icon, and Vice Blue lot borders.</sub> |
+
+---
+
+#### 2. Full-Size Featured Showcases
+
+##### A. Animated Coin Collection Flight & Interactive Top HUD Bar (Phase 1)
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_animacion_monedas_volando.jpg" width="760" alt="Animated Coin Collection Flight" /><br>
+  <sub><b>Phase 1 + Phase 3 Live Capture:</b> Tapping Café Lvl 2 pops the bubble, displays <code>+$20.0K</code>, and converts it into rotating coins flying toward the top-left Money pill (which bounces and counts up progressively) over the reworked <i>Sims 3</i> campus.</sub>
+</p>
+
+##### B. Individually Clickable Top HUD Metric Modals (Money, Students & Reputation)
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_modal_dinero.jpg" width="720" alt="Money Info Modal" /><br>
+  <sub><b>Money &amp; Finances Modal (<code>MoneyInfoWindow</code>):</b> Displays exact balance, session totals, earning tips, live coin history, and the exact bottom-scroll message: <i>"Si quieres más monedas, contacta al administrador, o, a HerMosso."</i></sub>
+</p>
+
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_modal_alumnos.jpg" width="720" alt="Students Info Modal" /><br>
+  <sub><b>Students &amp; Enrollment Modal (<code>StudentsInfoWindow</code>):</b> Explains student growth (<code>baseAlumnos × level</code>), <code>$100</code> income per student, and live per-building breakdown.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_modal_reputacion.jpg" width="720" alt="Reputation Info Modal" /><br>
+  <sub><b>Institutional Reputation Modal (<code>ReputationInfoWindow</code>):</b> Shows the reactive color scale (<code>0–30%</code> Red, <code>31–60%</code> Yellow, <code>61–100%</code> Green), formula breakdown, and strategic advantages.</sub>
+</p>
+
+##### C. Vice City / GTA VI Secret Easter Egg Theme (`Jason Duval` / `Lucia Caminos`)
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_vice_city_buckme_burbujas.jpg" width="760" alt="Vice City Floating BuckMe Bubbles" /><br>
+  <sub><b>Vice City Active Gameplay:</b> Textured Vice City sunset-gradient grass, floating <b>BuckMe</b> bubbles over Palapas &amp; Café Lvl 1, themed purple HUD with <b>BuckMe</b> currency icon and Vice City gradient students icon, while preserving the reactive Reputation bar.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_vice_city_recoleccion_buckme.jpg" width="760" alt="Vice City BuckMe Collection" /><br>
+  <sub><b>Vice City Collection Feedback:</b> Tapping the BuckMe bubble over Café Lvl 1 triggers the warm-gold <code>+$10.0K</code> caption before launching flying BuckMe icons into the top-left HUD.</sub>
+</p>
+
+##### D. 60 FPS Zoom-Out & *The Sims 3* Style Terrain Rework (Phase 3)
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_terreno_rework_sims3.jpg" width="760" alt="Sims 3 Terrain Rework Wide View" /><br>
+  <sub><b>Expanded Campus Zoom-Out:</b> Seamless mipmapped grass eliminates the black void completely, surrounded by stylized cypresses, leafy trees, autumn trees, flowering shrubs, and clean isometric lots running smoothly at 60 FPS.</sub>
+</p>
+
+---
+
+#### 3. Gameplay Video Demonstrations (Before vs. After)
+
+| # | Video Evidence | What It Demonstrates | Access / Link |
+| :---: | :--- | :--- | :--- |
+| **1** | **Before — Laggy Zoom-Out & Heavy Drag** | Demonstrates severe FPS drops and sluggish panning on the original 250,000-cell map (`EDU-Tycoon Anterior`). | [▶ Watch / Download MP4 (28 MB)](docs/evidencia/entrega-3/videos/antes_movimiento_no_fluido.mp4) |
+| **2** | **After — 60 FPS Rework, 1:1 Drag & Flying Coins** | Demonstrates butter-smooth zoom-out, instant 1:1 drag/fling inertia, new HUD modals, and flying coins (`Video Terreno Rework Elementos Nuevos Fluidez.mp4`, 81.7 MB). | *Attached in Pull Request / GitHub Release (exceeds recommended 50 MB Git size)* |
+| **3** | **After — Vice City Easter Egg (`Lucia Caminos`)** | Demonstrates automatic Vice City activation on New Game, gradient grass, BuckMe bubbles/flying coins, and themed menus (`Video Easter Egg Lucia Caminos Tema Vice City.mp4`, 132.4 MB). | *Attached in Pull Request / GitHub Release (exceeds GitHub's 100 MB Git file limit)* |
 
 ---
 
@@ -117,15 +174,72 @@ Reporte visual separado de todos los recursos planos (íconos, monedas, logos y 
 
 ## 📸 Galería Visual — Entrega 3 (Antes vs. Después en Juego)
 
-> 📁 Carpeta lista para capturas en juego: **[`docs/evidencia/entrega-3/`](docs/evidencia/entrega-3/README.md)** (coloca las capturas comparando `EDU-Tycoon (Anterior)` vs. `EDU-Tycoon` nuevo para renderizar automáticamente las tablas de abajo):
+### 1. Comparativas Directas: Antes (`EDU-Tycoon Anterior`) vs. Después (`EDU-Tycoon Next-Gen`)
 
-| Fase 1: Antes vs. Después (Monedas Voladoras y HUD Interactivo) | Fase 2: Tema Easter Egg Vice City (Pasto Degradado y BuckMe) |
+| Antes: Fondo Negro y Edificios Pequeños | Después: Terreno *Sims 3* Continuo, Árboles y 60 FPS |
 | :---: | :---: |
-| <img src="docs/evidencia/entrega-3/despues_monedas_volando_hud.jpg" width="340" /><br><sub>Monedas volando hacia el saldo con rebote y píldoras clickeables.</sub> | <img src="docs/evidencia/entrega-3/vice_city_pasto_y_buckme.jpg" width="340" /><br><sub>Activado con `Jason Duval` / `Lucia Caminos`: pasto degradado + BuckMe.</sub> |
+| <img src="docs/evidencia/entrega-3/antes/antes_elementos_pequenos_fondo_negro.jpg" width="440" alt="Antes fondo negro" /><br><sub>**Antes:** Fondo negro ocupando gran parte de la pantalla, edificio pequeño, HUD de texto plano y caída fuerte de FPS en zoom out.</sub> | <img src="docs/evidencia/entrega-3/despues/despues_terreno_rework_sims3.jpg" width="440" alt="Después terreno Sims 3" /><br><sub>**Después:** Cero fondo negro, pasto orgánico *Sims 3* con mipmaps, lotes delimitados, árboles otoñales/cipreses/frondosos, arbustos y 60 FPS fluidos.</sub> |
 
-| Fase 3: Antes (Zoom Out con Fondo Negro y Lag) | Fase 3: Después (Terreno Verde *Sims 3*, Cercas, Árboles y 60 FPS) |
+| Antes: Mala Proporción y HUD Estático | Después: Monedas Voladoras, Rebote en HUD y Edificios Grandes |
 | :---: | :---: |
-| <img src="docs/evidencia/entrega-3/antes_mapa_zoom_out_negro.jpg" width="340" /><br><sub>**Antes:** Fondo negro en bordes, caída de FPS y drag lento.</sub> | <img src="docs/evidencia/entrega-3/despues_mapa_sims3_fluido.jpg" width="340" /><br><sub>**Después:** Terreno continuo sin fondo negro, edificios grandes y 60 FPS fluidos.</sub> |
+| <img src="docs/evidencia/entrega-3/antes/antes_terreno_mala_proporcion.jpg" width="440" alt="Antes mala proporción" /><br><sub>**Antes:** Terreno plano vacío, bordes negros en esquinas, edificios chicos y barra sin interactividad.</sub> | <img src="docs/evidencia/entrega-3/despues/despues_animacion_monedas_volando.jpg" width="440" alt="Después monedas volando" /><br><sub>**Después:** Monedas volando en arco hacia la píldora de saldo con rebote, ESCOM y Café ampliados con cercas blancas y nueva barra HUD compacta.</sub> |
+
+| Antes: Rombo Verde Plano con Franjas Negras | Después: Easter Egg Vice City (`Lucia Caminos` / `Jason Duval`) |
+| :---: | :---: |
+| <img src="docs/evidencia/entrega-3/antes/antes_terreno_verde_plano.jpg" width="440" alt="Antes terreno verde" /><br><sub>**Antes:** Césped uniforme sin detalles ni decoración y bordes negros al alejar la cámara.</sub> | <img src="docs/evidencia/entrega-3/despues/despues_vice_city_buckme_burbujas.jpg" width="440" alt="Después Vice City BuckMe" /><br><sub>**Después:** Pasto en degradado Vice City con textura orgánica, burbujas flotantes **BuckMe**, barra HUD morada con ícono BuckMe y alumnos degradados.</sub> |
+
+---
+
+### 2. Vistas Completas Destacadas de Cada Implementación
+
+#### A. Animación de Monedas Voladoras y Nueva Barra Superior Interactiva (Fase 1)
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_animacion_monedas_volando.jpg" width="760" alt="Animación nueva recolección de monedas" /><br>
+  <sub><b>Recolección animada en vivo:</b> Al tocar la burbuja de Café Nvl 2, aparece <code>+$20.0K</code> y se transforma en monedas doradas girando en curva Bézier hacia la esquina superior izquierda, haciendo rebotar el recuadro de dinero mientras el saldo suma progresivamente.</sub>
+</p>
+
+#### B. Apartados Informativos Clickeables de la Barra Superior (Dinero, Alumnos y Reputación)
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_modal_dinero.jpg" width="720" alt="Apartado informativo dinero" /><br>
+  <sub><b>Modal de Dinero y Finanzas (<code>MoneyInfoWindow</code>):</b> Muestra saldo exacto, totales de sesión, cómo conseguir y aumentar monedas, historial cronológico y, al hacer scroll hasta abajo, el mensaje exacto: <i>"Si quieres más monedas, contacta al administrador, o, a HerMosso."</i></sub>
+</p>
+
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_modal_alumnos.jpg" width="720" alt="Apartado alumnos" /><br>
+  <sub><b>Modal de Matrícula y Alumnos (<code>StudentsInfoWindow</code>):</b> Explica la fórmula de matrícula (<code>baseAlumnos × nivel</code>), el aporte económico de <code>$100</code> por alumno y el desglose por plantel adquirido.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_modal_reputacion.jpg" width="720" alt="Apartado reputación" /><br>
+  <sub><b>Modal de Reputación Institucional (<code>ReputationInfoWindow</code>):</b> Detalla los rangos reactivos de la barra (<code>0–30%</code> Rojo, <code>31–60%</code> Amarillo, <code>61–100%</code> Verde), cómo sube/baja y sus ventajas.</sub>
+</p>
+
+#### C. Tema Easter Egg Vice City / GTA VI (`Jason Duval` / `Lucia Caminos`) (Fase 2)
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_vice_city_buckme_burbujas.jpg" width="760" alt="Burbujas BuckMe Vice City" /><br>
+  <sub><b>Tema Vice City en el Campus:</b> Pasto con degradado Miami y textura de césped, burbujas flotantes <b>BuckMe</b> sobre Palapas y Café Nvl 1, HUD morado con íconos <b>BuckMe</b> y alumnos degradados, manteniendo intacta la barra de reputación.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_vice_city_recoleccion_buckme.jpg" width="760" alt="Recolección BuckMe Vice City" /><br>
+  <sub><b>Recolección en Modo Vice City:</b> Al tocar la burbuja BuckMe sobre Café Nvl 1 se dispara el texto dorado <code>+$10.0K</code> antes de convertirse en monedas BuckMe voladoras hacia el HUD.</sub>
+</p>
+
+#### D. Rework Visual Estilo *Los Sims 3* y Rendimiento 60 FPS (Fase 3)
+<p align="center">
+  <img src="docs/evidencia/entrega-3/despues/despues_terreno_rework_sims3.jpg" width="760" alt="Terreno y elementos nuevos Sims 3" /><br>
+  <sub><b>Zoom out amplio sin fondo negro:</b> Césped continuo con mipmaps, lotes limpios, arboledas variadas (cipreses, verdes, otoñales y arbustos), edificios grandes con cercas blancas y desplazamiento 1:1 fluido a 60 FPS.</sub>
+</p>
+
+---
+
+### 3. Videos Demostrativos de Fluidez y Easter Egg
+
+| # | Video | Qué demuestra | Enlace / Ubicación |
+| :---: | :--- | :--- | :--- |
+| **1** | **Antes — Movimiento No Fluido y Caída de FPS** | Evidencia el lag y arrastre pesado al hacer zoom out en el terreno anterior (`EDU-Tycoon Anterior`). | [▶ Ver / Descargar MP4 (28 MB)](docs/evidencia/entrega-3/videos/antes_movimiento_no_fluido.mp4) |
+| **2** | **Después — Rework 60 FPS, Drag 1:1 y Elementos Nuevos** | Muestra la fluidez real en zoom out, inercia `fling`, HUD interactivo y monedas voladoras (`Video Terreno Rework Elementos Nuevos Fluidez.mp4`, 81.7 MB). | *Adjuntar en descripción del PR / GitHub Release (supera el recomendado de 50 MB en Git)* |
+| **3** | **Después — Easter Egg `Lucia Caminos` (Tema Vice City)** | Muestra la activación automática del tema Vice City, pasto degradado, BuckMe y menús (`Video Easter Egg Lucia Caminos Tema Vice City.mp4`, 132.4 MB). | *Adjuntar en descripción del PR / GitHub Release (supera el límite estricto de 100 MB de GitHub)* |
 
 ---
 
