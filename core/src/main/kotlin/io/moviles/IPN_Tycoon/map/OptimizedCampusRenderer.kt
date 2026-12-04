@@ -13,6 +13,7 @@ import com.badlogic.gdx.utils.Disposable
 import io.moviles.IPN_Tycoon.Propiedad
 import io.moviles.IPN_Tycoon.PropiedadRepository
 import io.moviles.IPN_Tycoon.theme.ThemeManager
+import ktx.assets.toInternalFile
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -66,11 +67,12 @@ class OptimizedCampusRenderer(
     private val sceneryIndex = CampusSpatialIndex<SceneryProp>(chunkSize = 2048f)
     private val lots = mutableListOf<LotDiamond>()
 
-    // Texturas generadas proceduralmente con mipmaps para rendimiento y estilo Sims 3
+    // Texturas cargadas desde assets/campus_rework/ (con mipmaps y fallback procedural)
     private val grassTexture: Texture
     private val viceGrassGradientTexture: Texture
     private val grassDetailOverlayTexture: Texture
-    private val sceneryAtlasTexture: Texture
+    private val ownedExtraTextures = mutableListOf<Texture>()
+    private val sceneryAtlasTexture: Texture?
     private val shadowTexture: Texture
     private val linePixelTexture: Texture
     private val lotTurfTexture: Texture
@@ -81,25 +83,73 @@ class OptimizedCampusRenderer(
     private val tempColor = Color()
 
     init {
-        grassTexture = crearTexturaCespedSims()
-        viceGrassGradientTexture = crearTexturaDegradadoViceCity()
+        grassTexture = cargarOGenerarTexturaRepetida("campus_rework/grass_sims3.png") { crearTexturaCespedSims() }
+        viceGrassGradientTexture = cargarOGenerarTexturaSimple("campus_rework/grass_vice_city.png") { crearTexturaDegradadoViceCity() }
         grassDetailOverlayTexture = crearTexturaDetallePastoOverlay()
-        sceneryAtlasTexture = crearAtlasVegetacionSims()
         shadowTexture = crearTexturaSombraSuave()
         linePixelTexture = crearTexturaLinea()
         lotTurfTexture = crearTexturaLote()
 
-        // 4 sprites de 128x160 en un único spritesheet (512x160) -> 1 solo draw call
-        treeRegions = listOf(
-            TextureRegion(sceneryAtlasTexture, 0, 0, 128, 160),     // Ciprés verde alto
-            TextureRegion(sceneryAtlasTexture, 128, 0, 128, 160),   // Árbol frondoso verde
-            TextureRegion(sceneryAtlasTexture, 256, 0, 128, 160)    // Árbol otoñal dorado/naranja
-        )
-        bushRegion = TextureRegion(sceneryAtlasTexture, 384, 0, 128, 160)
+        val cypressTex = cargarSpriteConMipmaps("campus_rework/tree_cypress.png")
+        val leafyTex   = cargarSpriteConMipmaps("campus_rework/tree_leafy.png")
+        val autumnTex  = cargarSpriteConMipmaps("campus_rework/tree_autumn.png")
+        val bushTex    = cargarSpriteConMipmaps("campus_rework/bush_flowers.png")
+
+        if (cypressTex != null && leafyTex != null && autumnTex != null && bushTex != null) {
+            ownedExtraTextures.addAll(listOf(cypressTex, leafyTex, autumnTex, bushTex))
+            sceneryAtlasTexture = null
+            treeRegions = listOf(
+                TextureRegion(cypressTex),
+                TextureRegion(leafyTex),
+                TextureRegion(autumnTex)
+            )
+            bushRegion = TextureRegion(bushTex)
+        } else {
+            val fallbackAtlas = crearAtlasVegetacionSims()
+            sceneryAtlasTexture = fallbackAtlas
+            treeRegions = listOf(
+                TextureRegion(fallbackAtlas, 0, 0, 128, 160),
+                TextureRegion(fallbackAtlas, 128, 0, 128, 160),
+                TextureRegion(fallbackAtlas, 256, 0, 128, 160)
+            )
+            bushRegion = TextureRegion(fallbackAtlas, 384, 0, 128, 160)
+        }
 
         val roadBoxes = extraerCallesDelMapa(map)
         val lotBoxes = extraerLotesDelMapa(map, puntosAPropiedad)
         generarVegetacionCampus(lotBoxes, roadBoxes)
+    }
+
+    private fun cargarOGenerarTexturaRepetida(path: String, fallback: () -> Texture): Texture {
+        val file = path.toInternalFile()
+        return if (file.exists()) {
+            Texture(file, true).apply {
+                setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat)
+                setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
+            }
+        } else {
+            fallback()
+        }
+    }
+
+    private fun cargarOGenerarTexturaSimple(path: String, fallback: () -> Texture): Texture {
+        val file = path.toInternalFile()
+        return if (file.exists()) {
+            Texture(file).apply {
+                setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+            }
+        } else {
+            fallback()
+        }
+    }
+
+    private fun cargarSpriteConMipmaps(path: String): Texture? {
+        val file = path.toInternalFile()
+        return if (file.exists()) {
+            Texture(file, true).apply {
+                setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
+            }
+        } else null
     }
 
     /**
@@ -727,7 +777,9 @@ class OptimizedCampusRenderer(
         grassTexture.dispose()
         viceGrassGradientTexture.dispose()
         grassDetailOverlayTexture.dispose()
-        sceneryAtlasTexture.dispose()
+        sceneryAtlasTexture?.dispose()
+        ownedExtraTextures.forEach { it.dispose() }
+        ownedExtraTextures.clear()
         shadowTexture.dispose()
         linePixelTexture.dispose()
         lotTurfTexture.dispose()
