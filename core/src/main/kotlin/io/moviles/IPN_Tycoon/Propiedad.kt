@@ -260,5 +260,7 @@ object PropiedadRepository {
     fun resetProgress() {
         propiedades.values.forEach { it.nivel = 0; it.comprada = false }
         io.moviles.IPN_Tycoon.engine.BuildingIncomeManager.reiniciar()
+        io.moviles.IPN_Tycoon.engine.GestorObras.reiniciar()
+        io.moviles.IPN_Tycoon.engine.GestorCuadrillas.reiniciar()
     }
 }
