@@ -137,6 +137,12 @@ object BuildingIncomeManager {
 
         val monto = estado.gananciasListas
         GameState.acreditar(monto)
+        val nombrePropiedad = PropiedadRepository.getPropiedad(propiedadId)?.nombre ?: propiedadId
+        CoinHistoryManager.registrar(
+            concepto = "Recolección: $nombrePropiedad",
+            monto = monto,
+            tipo = TipoMovimientoMoneda.RECOLECCION
+        )
         estado.gananciasListas = 0L
         estado.listoParaRecolectar = false
         estado.tiempoAcumulado = 0f
