@@ -144,3 +144,60 @@ vive en el fork:
 | [#11](https://github.com/jesusGoliat/EDU_Tycoon/issues/11) | Signo «¡» del diálogo de victoria | Cerrada |
 | [#18](https://github.com/jesusGoliat/EDU_Tycoon/issues/18) | Estadísticas con cuota y rival | Cerrada |
 | [#19](https://github.com/jesusGoliat/EDU_Tycoon/issues/19) | `DatabaseTest` y migración 4→5 | Cerrada |
+
+---
+
+# Matriz de pruebas — Edutycoon-IA 2 (dificultad del rival y panel de inteligencia)
+
+> Issue [#20](https://github.com/jesusGoliat/EDU_Tycoon/issues/20) del fork.
+> Plan escrito **antes** de ejecutar: las columnas «Resultado real» y «Estado»
+> se llenan después de correr cada caso en celulares físicos (sin emulador).
+> SHA base: `64559f6` (`main` del repositorio original, 22/11/2026).
+
+## Entorno
+
+| Campo | Valor |
+|---|---|
+| Dispositivo 1 | Xiaomi 25062PC34G, Android 16 (API 36), físico por USB — probó Jesús, APK `b9263c0`, 03/12/2026 |
+| Dispositivo 2 | Samsung SM-G998U, Android 14 (API 34), físico por USB — operado con `adb` automatizado a petición de Javier, APK `b9263c0`, 04/12/2026 |
+| App base | `64559f6`, 1.3.1 (`versionCode 5`), APK debug |
+| App de la rama | `feature/20-rival-difficulty`, APK debug (SHA probado al ejecutar) |
+| Compilación | JDK 21, `./gradlew android:assembleDebug` |
+
+## Criterios de aceptación
+
+1. **AC1 — Selector.** **Dado** el menú principal, **cuando** el jugador inicia una
+   partida nueva (botón «Nueva partida» o un slot vacío), **entonces** elige entre
+   «Sin rival», «Fácil», «Normal» y «Difícil», con «Sin rival» preseleccionado, y
+   el perfil elegido cambia el comportamiento del rival.
+2. **AC2 — Panel.** **Dado** una partida en curso, **cuando** el jugador abre
+   Menú → «Inteligencia del rival», **entonces** ve el estado del rival, el motivo
+   de ese estado, la dificultad, el dinero, sus edificios, la cuota y sus últimas
+   5 acciones, coherentes con los avisos del juego.
+3. **AC3 — Compatibilidad.** **Dado** una partida guardada con la versión base,
+   **cuando** se carga con la nueva versión, **entonces** el rival conserva dinero
+   y edificios y juega con el perfil «Normal».
+
+## Riesgos
+
+| # | Riesgo | Impacto | Caso que lo cubre |
+|---|---|---|---|
+| R1 | Las partidas guardadas con el formato anterior de `rivalJson` reinician al rival | Pérdida de progreso del jugador al actualizar | CP-R14, `RivalSerializacionV2Test`, `MigracionRivalTest` |
+| R2 | La dificultad no se restaura al salir y volver a cargar la partida | El rival cambia de comportamiento sin aviso | CP-R12 |
+| R3 | La ventana del rival queda tapada o bloqueada por el menú de pausa (modal) | El panel no se puede usar | CP-R9, CP-R11 |
+| R4 | Los cambios rompen el balance del perfil Normal o el fin de partida | Regresión de Edutycoon-IA | CP-R11, `RivalPerfilTest`, `SimuladorBalanceTest` |
+
+## Pruebas manuales
+
+| ID | Categoría | Caso | Pasos | Resultado esperado | Resultado real | Estado | Ejecuta | Evidencia |
+|---|---|---|---|---|---|---|---|---|
+| CP-R9 | Ruta feliz | Difícil y panel | 1. Menú principal → «Nueva partida». 2. Comprobar que «Sin rival» está marcado. 3. Elegir «Difícil» → «Comenzar». 4. Terminar el diálogo y comprar ESCOM. 5. Jugar 5 ciclos. 6. Menú → «Inteligencia del rival». | El panel dice «Difícil», muestra estado y motivo, y las acciones listadas coinciden con los avisos del rival | «Sin rival» viene marcado. En Difícil el rival compró la Cafetería al terminar el ciclo 2 (gracia de 1 ciclo), la mejoró en el 3 y compró el Edificio 1 en el 4. El panel dice «Difícil», «Expandir → Ahorrar» con el motivo «su dinero ($32K) está por debajo de su reserva mínima ($80K)» y lista las 5 acciones con su ciclo, iguales al log. La ventana se abre por encima del menú | ✅ Pasa | Jesús | `qa-cp-r9-r11-logcat.txt`, capturas 01, 02, 06 |
+| CP-R10 | Alterna / límite | Sin rival y activación posterior | 1. Nueva partida con «Sin rival». 2. Abrir el panel. 3. Activar el rival desde el menú. 4. Reabrir el panel antes del ciclo 4. 5. Jugar hasta el ciclo 5 y reabrirlo. | Paso 2: «Rival desactivado». Paso 4: perfil Normal y motivo «periodo de gracia». Paso 5: acciones listadas | Paso 2: «Rival desactivado» con la indicación para activarlo y «Dificultad guardada: Normal»; la barra superior no muestra cuota. Paso 4 (ciclo 2): «Normal» y «Periodo de gracia: empezará a actuar al terminar el ciclo 4». Paso 5: «Ciclo 4: Compró Cafetería por $150K», igual al log | ✅ Pasa | Jesús | `qa-cp-r9-r11-logcat.txt`, capturas 07–10 |
+| CP-R11 | Regresión | Normal se comporta como antes | 1. Nueva partida en «Normal». 2. Jugar hasta el ciclo 13 sin comprar. 3. Con el panel abierto desde el menú, observar el contador de ciclo. | Los avisos del rival y el fin de partida funcionan igual que en la base (derrota al ciclo 12); el ciclo no avanza mientras el menú y el panel están abiertos | Sin comprar nada: el rival compra Cafetería (c4) y Mac and Cheese (c5), mejora (c6) y ahorra (c7); dos partidas seguidas repitieron la misma secuencia. «Derrota: Tú 0% \| Rival 100%» al terminar el ciclo 12, como en la base. Con el menú abierto el contador se quedó en «Ciclo #8 (26s)» durante 21 s. El panel es no modal como «Estadísticas»: sin el menú detrás el juego sigue corriendo | ✅ Pasa | Jesús | `qa-cp-r9-r11-logcat.txt`, capturas 11–15 |
+| CP-R12 | Navegación y estado | Guardar, salir y recargar | 1. Nueva partida en «Fácil». 2. Guardar en un slot. 3. Menú principal. 4. Cargar el slot. 5. Abrir el panel. 6. Enviar la app a segundo plano 1 min y volver. | El panel sigue diciendo «Fácil»; tras el segundo plano el estado se conserva | Partida «Fácil» guardada en el slot 2 tras la compra de la Cafetería por el rival (ciclo 7). Al recargar, el panel dice «Fácil», con $150K y «Cafetería Nv 1», en el ciclo #8. Tras HOME y volver más de 60 s después, el panel conserva «Fácil», dinero, edificio y ciclo, con el mismo proceso. El paso de segundo plano se repitió con captura antes y después (65 s en HOME, mismo proceso) | ✅ Pasa | Javier (`adb` automatizado) | `cp-r12-logcat.txt`, `cp-r12-segundo-plano-logcat.txt`, `pruebas-javier.md`, capturas 08–11 y 14–15 |
+| CP-R13 | Accesibilidad | Áreas táctiles, contraste y texto ampliado | 1. Con la app cerrada, poner el texto del sistema al máximo. 2. Abrir la app y el selector de dificultad. 3. Medir en captura la altura de cada opción. 4. Abrir el panel y revisar el contraste del texto. | Opciones de al menos 48 dp, texto legible sobre el fondo. El texto del sistema no cambia el juego (limitación preexistente de libGDX, ver CP-R5) | Con `font_scale` 2.0 el texto del juego no cambia. Botones «Cancelar» y «Comenzar»: 41.6 dp (< 48 dp); fila «Sin rival»: unos 41.6 dp; filas de dos líneas: unos 52 dp. Contraste del gris: 8.33:1 en el selector y 4.86:1 en el panel. Fuente restaurada a 1.0, sin cierres | ❌ No pasa | Javier (`adb` automatizado) | `cp-r13-font-scale.txt`, `pruebas-javier.md`, capturas 12–13 |
+| CP-R14 | Compatibilidad | Actualizar desde la versión base | 1. Instalar el APK base `64559f6`. 2. Nueva partida, activar el rival, jugar hasta que compre un edificio y guardar. 3. Instalar el APK de la rama encima, sin desinstalar. 4. Cargar la partida y abrir el panel. | El rival conserva dinero y edificios; el panel dice «Normal»; sin cierres | Actualizado con `adb install -r` sobre la base. Antes: rival con la Cafetería y $350K (Estadísticas y log). Después, al cargar el slot 1: el panel dice «Normal», conserva $350K y «Cafetería Nv 1», muestra «Sin acciones desde que se abrió la partida» y no hubo cierres | ✅ Pasa | Javier (`adb` automatizado) | `cp-r14-logcat.txt`, `pruebas-javier.md`, capturas 01–07 |
+
+TalkBack no aplica: libGDX dibuja la interfaz en un único lienzo OpenGL y no
+expone sus controles al árbol de accesibilidad de Android (limitación previa a
+esta característica). Por eso CP-R13 se basa en área táctil, contraste y texto.
