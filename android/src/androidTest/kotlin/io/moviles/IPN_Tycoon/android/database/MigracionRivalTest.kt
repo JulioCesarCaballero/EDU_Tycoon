@@ -12,7 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Verifica MIGRATION_4_5, MIGRATION_5_6 y MIGRATION_6_7 sin fallbackToDestructiveMigration ni DatabaseProvider. */
+/** Verifica las migraciones 4 -> 8 sin fallbackToDestructiveMigration ni DatabaseProvider. */
 @RunWith(AndroidJUnit4::class)
 class MigracionRivalTest {
 
@@ -50,33 +50,93 @@ class MigracionRivalTest {
         raw.close()
     }
 
+    /** Aplica [sql] sobre la base ya creada y la deja en [version]. */
+    private fun subirA(version: Int, vararg sql: String) {
+        val raw = context.openOrCreateDatabase(nombreDb, Context.MODE_PRIVATE, null)
+        sql.forEach(raw::execSQL)
+        raw.version = version
+        raw.close()
+    }
+
     private fun crearBaseVersion5() {
         crearBaseVersion4()
-        val raw = context.openOrCreateDatabase(nombreDb, Context.MODE_PRIVATE, null)
-        raw.execSQL("ALTER TABLE escuelas ADD COLUMN rivalJson TEXT NOT NULL DEFAULT ''")
-        raw.execSQL("UPDATE escuelas SET rivalJson = '400000|EXPANDIR|0|0|0|cafeteria:1' WHERE slot = 1")
-        raw.version = 5
-        raw.close()
+        subirA(
+            5,
+            "ALTER TABLE escuelas ADD COLUMN rivalJson TEXT NOT NULL DEFAULT ''",
+            "UPDATE escuelas SET rivalJson = '400000|EXPANDIR|0|0|0|cafeteria:1' WHERE slot = 1"
+        )
     }
 
     /** El otro "v5" que existió en desarrollo: obras de cuadrillas pero sin rival. */
     private fun crearBaseVersion5ConObras() {
         crearBaseVersion4()
-        val raw = context.openOrCreateDatabase(nombreDb, Context.MODE_PRIVATE, null)
-        raw.execSQL("ALTER TABLE escuelas ADD COLUMN obrasJson TEXT NOT NULL DEFAULT ''")
-        raw.execSQL("UPDATE escuelas SET obrasJson = 'obras-de-prueba' WHERE slot = 1")
-        raw.version = 5
-        raw.close()
+        subirA(
+            5,
+            "ALTER TABLE escuelas ADD COLUMN obrasJson TEXT NOT NULL DEFAULT ''",
+            "UPDATE escuelas SET obrasJson = 'obras-de-prueba' WHERE slot = 1"
+        )
+    }
+
+    private fun crearBaseVersion6() {
+        crearBaseVersion5()
+        subirA(
+            6,
+            "ALTER TABLE escuelas ADD COLUMN reputacionBonus INTEGER NOT NULL DEFAULT 0",
+            "UPDATE escuelas SET reputacionBonus = -15 WHERE slot = 1"
+        )
+    }
+
+    private fun crearBaseVersion7() {
+        crearBaseVersion6()
+        subirA(
+            7,
+            "ALTER TABLE escuelas ADD COLUMN obrasJson TEXT NOT NULL DEFAULT ''",
+            "UPDATE escuelas SET obrasJson = 'obras-de-prueba' WHERE slot = 1"
+        )
     }
 
     private fun abrirConMigraciones() =
         Room.databaseBuilder(context, AppDatabase::class.java, nombreDb)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
             .allowMainThreadQueries()
             .build()
 
     @Test
-    fun migracion5a6ConservaRivalYAgregaReputacionEnCero() = runBlocking {
+    fun migracion7a8ConservaObrasYAgregaProgresoVacio() = runBlocking {
+        crearBaseVersion7()
+
+        val db = abrirConMigraciones()
+        try {
+            val fila = db.escuelaDao().getBySlot(1)
+            assertNotNull("La fila debe sobrevivir a la migracion", fila)
+            assertEquals("400000|EXPANDIR|0|0|0|cafeteria:1", fila!!.rivalJson)
+            assertEquals(-15, fila.reputacionBonus)
+            assertEquals("obras-de-prueba", fila.obrasJson)
+            assertEquals("", fila.progresoJson)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migracion6a8ConservaReputacionYAgregaObrasYProgresoVacios() = runBlocking {
+        crearBaseVersion6()
+
+        val db = abrirConMigraciones()
+        try {
+            val fila = db.escuelaDao().getBySlot(1)
+            assertNotNull("La fila debe sobrevivir a la migracion", fila)
+            assertEquals("400000|EXPANDIR|0|0|0|cafeteria:1", fila!!.rivalJson)
+            assertEquals(-15, fila.reputacionBonus)
+            assertEquals("", fila.obrasJson)
+            assertEquals("", fila.progresoJson)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migracion5a8ConservaRivalYAgregaReputacionEnCero() = runBlocking {
         crearBaseVersion5()
 
         val db = abrirConMigraciones()
@@ -85,13 +145,31 @@ class MigracionRivalTest {
             assertNotNull("La fila debe sobrevivir a la migracion", fila)
             assertEquals("400000|EXPANDIR|0|0|0|cafeteria:1", fila!!.rivalJson)
             assertEquals(0, fila.reputacionBonus)
+            assertEquals("", fila.progresoJson)
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun migracion4a6ConservaFilaYAgregaRivalJsonVacio() = runBlocking {
+    fun migracion5ConObrasA8ConservaObrasYAgregaRivalYReputacion() = runBlocking {
+        crearBaseVersion5ConObras()
+
+        val db = abrirConMigraciones()
+        try {
+            val fila = db.escuelaDao().getBySlot(1)
+            assertNotNull("La fila debe sobrevivir a la migracion", fila)
+            assertEquals("obras-de-prueba", fila!!.obrasJson)
+            assertEquals("", fila.rivalJson)
+            assertEquals(0, fila.reputacionBonus)
+            assertEquals("", fila.progresoJson)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migracion4a8ConservaFilaYAgregaColumnasVacias() = runBlocking {
         crearBaseVersion4()
 
         val db = abrirConMigraciones()
@@ -106,34 +184,8 @@ class MigracionRivalTest {
             assertEquals(600, fila.alumnosTotales)
             assertEquals("", fila.rivalJson)
             assertEquals(0, fila.reputacionBonus)
-        } finally {
-            db.close()
-        }
-    }
-
-    @Test
-    fun migracion5ConObrasA7ConservaObrasYAgregaRivalYReputacion() = runBlocking {
-        crearBaseVersion5ConObras()
-
-        val db = abrirConMigraciones()
-        try {
-            val fila = db.escuelaDao().getBySlot(1)
-            assertNotNull("La fila debe sobrevivir a la migracion", fila)
-            assertEquals("obras-de-prueba", fila!!.obrasJson)
-            assertEquals("", fila.rivalJson)
-            assertEquals(0, fila.reputacionBonus)
-        } finally {
-            db.close()
-        }
-    }
-
-    @Test
-    fun migracion4a7AgregaObrasVacias() = runBlocking {
-        crearBaseVersion4()
-
-        val db = abrirConMigraciones()
-        try {
-            assertEquals("", db.escuelaDao().getBySlot(1)!!.obrasJson)
+            assertEquals("", fila.obrasJson)
+            assertEquals("", fila.progresoJson)
         } finally {
             db.close()
         }

@@ -18,6 +18,20 @@ El código de IPN Tycoon (EDU_Tycoon) se distribuye bajo la **licencia MIT**.
 
 Recursos de Android en `android/res/` (ícono `logo_app`, textos, tema): procedencia del repositorio original, licencia MIT del proyecto.
 
+### Recursos con procedencia pendiente
+
+Llegaron con los PRs de los alumnos sin autor ni licencia documentados. Antes de la
+próxima versión en Google Play hay que confirmar su origen con quien los agregó o
+reemplazarlos por recursos propios o con licencia libre.
+
+| Recurso | Llegó en | Prioridad | Nota |
+|---|---|---|---|
+| `Route 1 Morning Breeze.mp3` | Entrega 2 (#6) | **Alta** | El título coincide con una pista de la saga Pokémon; si es esa pista o un arreglo, tiene derechos de autor y no puede publicarse. Reemplazar. |
+| `coin.wav` | Entrega 2 (#6) | Media | Efecto de monedas sin fuente. |
+| `bubble_coin.png` | Entrega 2 (#6) | Media | Ícono de la burbuja de ingresos sin fuente. |
+| `audio/campus.ogg` y los 18 de `audio/interiores/` | Campus estable (#7) | Media | Ambientes sin fuente. |
+| Edificios, interiores, caminantes, `Cielo/`, `Construccion/` e íconos de la interfaz | Campus estable (#7) y Entrega 2 (#6) | Media | Ilustraciones sin autor documentado; si se generaron con IA, anotar la herramienta. |
+
 > **Nota:** el repositorio original no documenta la autoría de los recursos gráficos. Se atribuyen al autor del proyecto original salvo que se indique lo contrario. Si se identifica un recurso de terceros, se agregará a esta tabla con su autor, sitio de origen y licencia.
 
 ## Dependencias de terceros

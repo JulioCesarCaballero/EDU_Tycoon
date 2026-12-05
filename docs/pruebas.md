@@ -7,6 +7,33 @@
 > casos en celulares físicos (08/11/2026). Equipo: Jesús Ángel González
 > Arellano (`jesusGoliat`) y Javier Gamez (`Javier-Gamez`).
 
+# INTEGRACIÓN DEL CAMPUS ESTABLE (#7) CON CUADRILLAS Y DÍA/NOCHE (#13) Y DIFICULTAD DEL RIVAL (#10)
+
+**Rama:** `campus-integrado`  
+**Dispositivo:** emulador Medium Phone, Android 15 (API 35), 2400x1080, build debug  
+**Pruebas automatizadas:** 222 pruebas unitarias (0 fallas, 1 omitida) y 9 instrumentadas (`MigracionRivalTest` 5, `DatabaseTest` 4)
+
+El arte de los edificios cambió en el #7, así que los planos por bloques del #13 ya no
+coinciden: mientras se rehacen, un edificio en obra se dibuja como plano azul translúcido
+con la etiqueta "En obra mm:ss" (la prueba de cobertura de planos queda omitida).
+Los edificios fantasma sin comprar no se dibujan: las fachadas de nivel 1 ocupan unos
+140 MB de memoria de video y vuelven cuando se reduzcan los assets.
+
+| ID | Caso de Prueba | Resultado Observado | Estado |
+| :--- | :--- | :--- | :--- |
+| **CP-INT-01** | Nueva partida con dificultad del rival (#10) | La ventana de dificultad abre y la partida inicia en Difícil. | ✅ APROBADO |
+| **CP-INT-02** | Comprar un edificio con cuadrilla | La ficha muestra tiempo de obra y cuadrillas libres; al comprar se descuenta el costo y OBRAS pasa a 1/1. | ✅ APROBADO |
+| **CP-INT-03** | Edificio en obra | Se ve el plano translúcido con "En obra 1:30" y la ventana OBRAS lista la obra. | ✅ APROBADO |
+| **CP-INT-04** | Fin de la obra | El edificio aparece completo, llegan 292 alumnos y sube la reputación. | ✅ APROBADO |
+| **CP-INT-05** | Mejorar sin conocimiento | Aparece "Necesitas conocimiento N3 (tienes N1)" y el botón queda deshabilitado; no se cobra. | ✅ APROBADO |
+| **CP-INT-06** | Noche y luces | El mapa se oscurece, el reloj indica "ingresos -50%" y aparece "Encender luces". | ✅ APROBADO |
+| **CP-INT-07** | Resumen del día | Aparece al amanecer; si no se cierra, el siguiente lo reemplaza. | ✅ APROBADO |
+| **CP-INT-08** | Interior del edificio | Abre el interior, la barra de acciones queda abajo y VOLVER restaura la cámara. | ✅ APROBADO |
+| **CP-INT-09** | Rival en el mapa | Sus edificios se ven teñidos y la ventana de derrota permite seguir jugando. | ✅ APROBADO |
+| **CP-INT-10** | Migración de partidas 4→8 | `MigracionRivalTest` conserva dinero, edificios, obras y agrega el progreso vacío. | ✅ APROBADO |
+
+---
+
 # PARTE 0: MATRIZ DE QA - EDIFICIOS FANTASMA, CONSTRUCCIÓN ANIMADA, CUADRILLAS Y VISTA COMPLETA DEL MAPA
 
 **Rama:** `feature/brandon-construccion-campus`  

@@ -2,6 +2,7 @@ package io.moviles.IPN_Tycoon.rival
 
 import io.moviles.IPN_Tycoon.Configuracion
 import io.moviles.IPN_Tycoon.GameState
+import io.moviles.IPN_Tycoon.ProgresoAdministrador
 import io.moviles.IPN_Tycoon.PropiedadRepository
 import io.moviles.IPN_Tycoon.engine.BuildingIncomeManager
 import io.moviles.IPN_Tycoon.engine.ReglaDeCompra
@@ -54,6 +55,8 @@ class SimuladorBalanceTest {
     private fun simular(perfil: RivalPerfil, jugador: Jugador, seed: Int, ciclos: Int = 40): Resumen {
         GameState.reset(); PropiedadRepository.resetProgress(); RivalState.reset()
         RivalState.aplicarPerfil(perfil)
+        // El jugador simulado también supera los retos: conocimiento de sobra para medir solo la economía (#7).
+        ProgresoAdministrador.deserializar("xp=100000")
         var resultado: Resultado? = null
         var cicloFin: Int? = null
         val engine = RivalEngine(
@@ -95,10 +98,12 @@ class SimuladorBalanceTest {
     @Test
     fun `normal reproduces the balance measured before difficulties`() {
         // Línea base en 64559f6: el jugador óptimo gana en el ciclo 12 y el rival tiene 1 edificio.
+        // Con los edificios nuevos del #7 (Biblioteca, Dormitorios, Gastronomía, Arte) el rival
+        // encuentra un segundo edificio asequible; el ciclo de la victoria no cambia.
         val r = simular(RivalPerfil.NORMAL, optimo, seed = 42)
         assertEquals(Resultado.VICTORIA, r.resultado)
         assertEquals(12, r.cicloFin)
-        assertEquals(1, r.edificiosRival30)
+        assertEquals(2, r.edificiosRival30)
     }
 
     @Test

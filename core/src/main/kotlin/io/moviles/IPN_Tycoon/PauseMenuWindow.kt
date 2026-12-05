@@ -115,6 +115,13 @@ class StatsWindow : VisWindow("Estadísticas") {
             label("\$${fmt(st.ingresosCiclo)}").cell(padBottom = 8f)
             row()
 
+            label("Conocimiento:") { color = Color.YELLOW }.cell(padRight = 10f, padBottom = 8f)
+            label("Nivel ${ProgresoAdministrador.nivelConocimiento} (${ProgresoAdministrador.experiencia} XP)").cell(padBottom = 8f)
+            row()
+            label("Energía / Salud:") { color = Color.GREEN }.cell(padRight = 10f, padBottom = 8f)
+            label("${ProgresoAdministrador.energia}/${ProgresoAdministrador.ENERGIA_MAX} · ${ProgresoAdministrador.salud}/${ProgresoAdministrador.SALUD_MAX}").cell(padBottom = 8f)
+            row()
+
             if (Configuracion.rivalActivo) {
                 label("Mercado:") { color = Color.ORANGE }.cell(padRight = 10f, padBottom = 8f)
                 label("Tú ${st.cuotaJugadorPct}% | Rival ${st.cuotaRivalPct}%").cell(padBottom = 8f)

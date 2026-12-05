@@ -24,5 +24,7 @@ data class EscuelaEntity(
     /** Puntos de reputación ganados o perdidos en los eventos de decisión (GameState.reputacionBonus). */
     val reputacionBonus: Int   = 0,
     /** Cuadrillas y obras en curso (ver GestorCuadrillas.exportar). Vacío = sin obras. */
-    val obrasJson: String      = ""
+    val obrasJson: String      = "",
+    /** Progreso del administrador (ver ProgresoAdministrador.serializar). Vacío = progreso inicial. */
+    val progresoJson: String   = ""
 )

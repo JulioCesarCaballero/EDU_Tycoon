@@ -15,7 +15,8 @@ object NuevaPartida {
      * @param slot   Slot donde se guardará la partida, si ya se eligió uno.
      */
     fun iniciar(opcion: OpcionRival, slot: Int? = null) {
-        GameState.reset(GameState.DINERO_INICIAL_REAL)
+        // En debug, AndroidLauncher sube el presupuesto para probar; en release es DINERO_INICIAL_REAL.
+        GameState.reset(GameState.presupuestoNuevaPartida())
         if (slot != null) GameState.slotActual = slot
         RivalState.reset()
         // "Sin rival" deja el perfil en NORMAL: si luego se activa desde el menú, juega como siempre.
