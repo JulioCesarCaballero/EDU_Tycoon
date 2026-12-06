@@ -181,8 +181,25 @@ class EventEngine(
 
     private fun aplicarEfecto(evento: GameEvent) {
         when (val efecto = evento.efecto) {
-            is EventoEfecto.Gasto   -> GameState.descontarHastaCero(efecto.cantidad)
-            is EventoEfecto.Ingreso -> GameState.acreditar(efecto.cantidad)
+            is EventoEfecto.Gasto   -> {
+                // Regla de saldo no negativo: el historial anota lo que de verdad se descontó.
+                val descontado = GameState.descontarHastaCero(efecto.cantidad)
+                if (descontado > 0L) {
+                    CoinHistoryManager.registrar(
+                        concepto = "Evento: ${evento.titulo}",
+                        monto = -descontado,
+                        tipo = TipoMovimientoMoneda.EVENTO
+                    )
+                }
+            }
+            is EventoEfecto.Ingreso -> {
+                GameState.acreditar(efecto.cantidad)
+                CoinHistoryManager.registrar(
+                    concepto = "Evento: ${evento.titulo}",
+                    monto = efecto.cantidad,
+                    tipo = TipoMovimientoMoneda.EVENTO
+                )
+            }
         }
     }
 }

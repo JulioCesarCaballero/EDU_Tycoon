@@ -113,6 +113,11 @@ object GestorCuadrillas {
         if (!GameState.gastar(costo)) return ResultadoEncargo.SaldoInsuficiente(costo - GameState.dinero)
 
         val nivel = if (propiedad.comprada) propiedad.nivel + 1 else 1
+        CoinHistoryManager.registrar(
+            concepto = if (nivel == 1) "Compra: ${propiedad.nombre}" else "Mejora Nvl $nivel: ${propiedad.nombre}",
+            monto = -costo,
+            tipo = TipoMovimientoMoneda.OBRA
+        )
         val nuevo = Trabajo(propiedad.id, nivel, costo, TiemposDeObra.segundos(propiedad, nivel))
         return if (libres > 0) {
             enCurso.add(nuevo)
@@ -157,6 +162,7 @@ object GestorCuadrillas {
     fun terminarYa(propiedadId: String): Boolean {
         val precio = costoTerminarYa(propiedadId) ?: return false
         if (!GameState.gastar(precio)) return false
+        CoinHistoryManager.registrar("Terminar ya: ${nombreDe(propiedadId)}", -precio, TipoMovimientoMoneda.OBRA)
         entregar(enCurso.first { it.propiedadId == propiedadId })
         repartir()
         return true
@@ -174,9 +180,13 @@ object GestorCuadrillas {
         enCurso.removeAll { it.propiedadId == propiedadId }
         enEspera.removeAll { it.propiedadId == propiedadId }
         GameState.acreditar(devuelto)
+        CoinHistoryManager.registrar("Obra cancelada: ${nombreDe(propiedadId)}", devuelto, TipoMovimientoMoneda.REEMBOLSO)
         repartir()
         return devuelto
     }
+
+    private fun nombreDe(propiedadId: String): String =
+        PropiedadRepository.getPropiedad(propiedadId)?.nombre ?: propiedadId
 
     /** Sube un lugar en la cola. */
     fun adelantar(propiedadId: String): Boolean {
@@ -197,6 +207,7 @@ object GestorCuadrillas {
     fun contratar(): Boolean {
         val costo = costoContratar() ?: return false
         if (!GameState.gastar(costo)) return false
+        CoinHistoryManager.registrar("Contratar cuadrilla ${cuadrillas + 1}", -costo, TipoMovimientoMoneda.SERVICIO)
         cuadrillas++
         repartir()
         return true

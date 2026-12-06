@@ -133,6 +133,7 @@ object CampusPopularidadManager {
             return ResultadoCompraDecoracion.FondosInsuficientes(decoracion.precio - GameState.dinero)
         }
         GameState.gastar(decoracion.precio)
+        CoinHistoryManager.registrar("Decoración: ${decoracion.nombre}", -decoracion.precio, TipoMovimientoMoneda.DECORACION)
         decoracion.comprada = true
         return ResultadoCompraDecoracion.Exito(decoracion, GameState.dinero)
     }

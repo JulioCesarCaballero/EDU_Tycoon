@@ -158,6 +158,10 @@ object ProgresoAdministrador {
         if (repaso) cicloUltimoRepaso[propiedad.id] = GameState.ciclosJugados
         experiencia += xp
         GameState.acreditar(recompensa)
+        io.moviles.IPN_Tycoon.engine.CoinHistoryManager.registrar(
+            "Reto superado: ${propiedad.nombre}", recompensa,
+            io.moviles.IPN_Tycoon.engine.TipoMovimientoMoneda.RECOMPENSA
+        )
         return ResultadoReto(true, xp, recompensa, energia,
             if (repaso) "¡Repaso superado! +\$$recompensa. Los cinco niveles ya están completados."
             else "¡Reto $nivel superado! +$xp conocimiento y +\$$recompensa.")
@@ -171,6 +175,10 @@ object ProgresoAdministrador {
 
     fun comer(alimento: Alimento): Boolean {
         if (salud <= 0 || !GameState.gastar(alimento.precio)) return false
+        io.moviles.IPN_Tycoon.engine.CoinHistoryManager.registrar(
+            "Comida: ${alimento.nombre}", -alimento.precio,
+            io.moviles.IPN_Tycoon.engine.TipoMovimientoMoneda.SERVICIO
+        )
         salud = (salud + alimento.recuperacion).coerceAtMost(SALUD_MAX)
         tiempoSinComer = 0f
         return true

@@ -15,6 +15,7 @@ import com.badlogic.gdx.maps.objects.RectangleMapObject
 import com.badlogic.gdx.maps.tiled.TiledMap
 import com.badlogic.gdx.maps.tiled.TmxMapLoader
 import com.badlogic.gdx.maps.tiled.renderers.IsometricTiledMapRenderer
+import com.badlogic.gdx.math.Interpolation
 import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.math.Vector2
@@ -50,6 +51,8 @@ import io.moviles.IPN_Tycoon.engine.EventoEfecto
 import io.moviles.IPN_Tycoon.engine.GameCycleEngine
 import io.moviles.IPN_Tycoon.engine.GameEvent
 import io.moviles.IPN_Tycoon.engine.GestorCuadrillas
+import io.moviles.IPN_Tycoon.engine.HudMetricsHelper
+import io.moviles.IPN_Tycoon.engine.ProgressiveMoneyCounter
 import io.moviles.IPN_Tycoon.engine.TiemposDeObra
 import io.moviles.IPN_Tycoon.engine.Trabajo
 import com.kotcrab.vis.ui.widget.VisWindow
@@ -63,6 +66,11 @@ import io.moviles.IPN_Tycoon.rival.MercadoAlumnos
 import io.moviles.IPN_Tycoon.rival.RivalAccion
 import io.moviles.IPN_Tycoon.rival.RivalAgent
 import io.moviles.IPN_Tycoon.rival.RivalState
+import io.moviles.IPN_Tycoon.ui.CoinCollectionAnimator
+import io.moviles.IPN_Tycoon.ui.ColoresReputacion
+import io.moviles.IPN_Tycoon.ui.MoneyInfoWindow
+import io.moviles.IPN_Tycoon.ui.ReputationInfoWindow
+import io.moviles.IPN_Tycoon.ui.StudentsInfoWindow
 import ktx.actors.onChange
 import ktx.app.clearScreen
 import ktx.assets.toInternalFile
@@ -529,6 +537,10 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
     private var alumnosLabel:     Label? = null
     private var knowledgeLabel:   Label? = null
     private var lastMoney:        Long = -1
+    // Saldo que se ve en el HUD: sube conforme llegan las monedas voladoras (#14).
+    private val moneyCounter      = ProgressiveMoneyCounter(GameState.dinero)
+    private var dineroTarjeta:    Table? = null
+    private var activeHudWindow:  VisWindow? = null
     private var lastStudents:     Int = -1
     private var eventTituloLabel: Label? = null
     private var eventEfectoLabel: Label? = null
@@ -594,6 +606,8 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
     // Un solo GlyphLayout para las burbujas y los efectos: sin asignaciones por frame.
     private val glyph = GlyphLayout()
     private val bubblePos = Vector2()
+    private val coinAnimatorLazy = lazy { CoinCollectionAnimator(bubbleTexture) }
+    private val coinAnimator: CoinCollectionAnimator by coinAnimatorLazy
 
     // ── Estado ────────────────────────────────────────────────────────
     var modoCarga: Boolean = false
@@ -855,8 +869,12 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         cycleTimeController.reiniciar()
         hudDirty       = true
 
-        // stage.clear() ya quitó la ventana; una decisión sin responder se descarta
-        decisionWindow = null
+        moneyCounter.reset(GameState.dinero)
+        coinAnimator.clear()
+
+        // stage.clear() ya quitó las ventanas; una decisión sin responder se descarta
+        decisionWindow  = null
+        activeHudWindow = null
         decisionEngine.reset()
         cicloDiaNoche.reiniciar()
         registroDia.reiniciar()
@@ -879,10 +897,9 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
                 val tiledX = worldTouch.x * 0.5f - worldTouch.y
                 val tiledY = worldTouch.x * 0.5f + worldTouch.y
 
-                // Al tocar el mapa, cerramos cualquier ficha que esté abierta.
+                // Al tocar el mapa, cerramos cualquier ficha o ventana del HUD que esté abierta.
                 // Si tocamos una estructura, se abrirá la nueva abajo.
-                currentInfoWindow?.remove()
-                currentInfoWindow = null
+                cerrarVentanasAbiertas()
 
                 // 1. PRIORIDAD: una burbuja de ingresos lista para cobrar
                 if (cobrarBurbujaEn(worldTouch.x, worldTouch.y)) return true
@@ -1391,11 +1408,9 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             val recolectado = BuildingIncomeManager.recolectar(p.id)
             if (recolectado <= 0L) continue
             AudioManager.reproducirSonidoDinero()
-            floatingEffects.add(FloatingRevenueEffect(
-                text = "+$${formatMoney(recolectado)}",
-                worldX = pos.x,
-                worldY = pos.y + 60f
-            ))
+            // El dinero ya se acreditó; el HUD lo va sumando conforme llegan las monedas.
+            moneyCounter.reservarMontoEnVuelo(recolectado)
+            coinAnimator.triggerCollection(pos.x, pos.y, recolectado)
             hudDirty = true
             Gdx.app.log("TYCOON", "Recaudados \$${recolectado} en ${p.nombre}")
             return true
@@ -1513,6 +1528,55 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
     }
 
     // ── HUD ───────────────────────────────────────────────────────────
+    private fun cerrarVentanasAbiertas() {
+        currentInfoWindow?.remove()
+        currentInfoWindow = null
+        activeHudWindow?.remove()
+        activeHudWindow = null
+    }
+
+    private fun progresoEdificios(): Int {
+        if (hudDirty) recalcularHUDCache()
+        return if (cachedTotalMaxLevel > 0) {
+            ((cachedCurrentLevel.toFloat() / cachedTotalMaxLevel) * 100).toInt().coerceIn(0, 100)
+        } else 0
+    }
+
+    /** Ventanas de Dinero, Alumnos y Reputación (#14). No se abren sobre una decisión ni un interior. */
+    private fun abrirVentanaHUD(crear: () -> VisWindow) {
+        if (decisionWindow != null || interiorAbierto != null || avisoMuerteVisible) return
+        cerrarVentanasAbiertas()
+        val ventana = crear()
+        activeHudWindow = ventana
+        stage.addActor(ventana)
+        ventana.centerWindow()
+    }
+
+    private fun abrirVentanaReputacion() = abrirVentanaHUD {
+        val progreso = progresoEdificios()
+        ReputationInfoWindow(progreso, GameState.reputacionTotal(progreso))
+    }
+
+    /** Rebote de la tarjeta de DINERO cuando le llega una moneda. */
+    private fun rebotarTarjetaDinero() {
+        val t = dineroTarjeta ?: return
+        t.setOrigin(t.width / 2f, t.height / 2f)
+        t.clearActions()
+        t.setScale(1f)
+        t.addAction(Actions.sequence(
+            Actions.scaleTo(1.12f, 1.12f, 0.055f, Interpolation.sineOut),
+            Actions.scaleTo(0.96f, 0.96f, 0.055f, Interpolation.sineIn),
+            Actions.scaleTo(1f, 1f, 0.07f, Interpolation.sineOut)
+        ))
+    }
+
+    /** Punto del escenario al que vuelan las monedas: el icono de la tarjeta de DINERO. */
+    private fun destinoMonedas(out: Vector2): Vector2 {
+        val t = dineroTarjeta ?: return out.set(stage.width / 2f, stage.height - 28f)
+        out.set(18f, t.height / 2f)
+        return t.localToStageCoordinates(out)
+    }
+
     private fun setupHUD() {
         val skin          = Scene2DSkin.defaultSkin
         val font          = skin.getFont("default-font")
@@ -1557,8 +1621,11 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         energyLabel = Label("20/20", cyanStyle)
         healthLabel = Label("100/100", goldStyle)
         val hud5 = HUDTematico.crear(
-            moneyLabel!!, alumnosLabel!!, knowledgeLabel!!, energyLabel!!, healthLabel!!
+            moneyLabel!!, alumnosLabel!!, knowledgeLabel!!, energyLabel!!, healthLabel!!,
+            alDinero  = { abrirVentanaHUD { MoneyInfoWindow() } },
+            alAlumnos = { abrirVentanaHUD { StudentsInfoWindow() } }
         ) {
+            cerrarVentanasAbiertas()
             PauseMenuWindow(
                 game = game,
                 onGoToMainMenu = {
@@ -1571,6 +1638,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             ).show(stage)
         }
         energyProgress = hud5.energia
+        dineroTarjeta = hud5.dinero
         healthProgress = hud5.salud
         knowledgeProgress = hud5.xp
         stage.addActor(hud5.raiz)
@@ -1624,6 +1692,11 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             }).padTop(92f)
         })
 
+        // Monedas voladoras encima del HUD (#14)
+        coinAnimator.attachToStage(stage)
+        moneyCounter.reset(GameState.dinero)
+        lastMoney = -1
+
         // Una partida cargada no tiene el diálogo en la escena (stage.clear() lo quitó).
         // Se agrega después del HUD para quedar encima cuando el Ing. Cárdenas habla.
         dialogoActor?.let { actor ->
@@ -1642,7 +1715,14 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         goldStyle: Label.LabelStyle,
         fondo: com.badlogic.gdx.scenes.scene2d.utils.Drawable
     ): Table {
-        reputationLabel = Label("Reputación 0%", goldStyle).apply { setFontScale(0.8f) }
+        // fontColor blanco: el color del rango se multiplica por fontColor.
+        reputationLabel = Label("Reputación 0%", Label.LabelStyle(font, Color.WHITE)).apply {
+            setFontScale(0.8f)
+            touchable = com.badlogic.gdx.scenes.scene2d.Touchable.enabled
+            addListener(object : ClickListener() {
+                override fun clicked(event: InputEvent?, x: Float, y: Float) = abrirVentanaReputacion()
+            })
+        }
         rivalShareLabel = Label("", Label.LabelStyle(font, Color.SALMON)).apply { setFontScale(0.8f) }
         cycleTimerLabel = Label("Ciclo #1", Label.LabelStyle(font, Color.LIGHT_GRAY)).apply { setFontScale(0.75f) }
 
@@ -1710,7 +1790,17 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
                 )
             }
             val corriendo = actualizarCicloDeJuego(delta)
-            actualizarIndicadoresHUD()
+            coinAnimator.update(
+                delta = delta,
+                camera = camera,
+                stage = stage,
+                getMoneyTarget = ::destinoMonedas,
+                onCoinLanded = { parcial ->
+                    moneyCounter.registrarImpactoMoneda(parcial)
+                    rebotarTarjetaDinero()
+                }
+            )
+            actualizarIndicadoresHUD(delta)
             // El hambre no avanza en pausa ni con una ventana que detiene el juego.
             if (corriendo && ProgresoAdministrador.avanzarTiempo(delta)) mostrarFinPorSalud()
         }
@@ -1994,6 +2084,8 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             glyph.setText(worldFont, effect.text)
             worldFont.draw(batch, glyph, effect.worldX - glyph.width / 2f, effect.worldY)
         }
+        // Onda al cobrar y leyenda +$ que se convierte en monedas (#14)
+        coinAnimator.renderWorldEffects(batch, worldFont)
         worldFont.color = Color.WHITE
     }
 
@@ -2041,7 +2133,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
      * OPTIMIZACIÓN: Ya no hace sumOf en cada frame.
      * Solo recalcula si hudDirty = true (al comprar/mejorar/fin de ciclo).
      */
-    private fun actualizarIndicadoresHUD() {
+    private fun actualizarIndicadoresHUD(delta: Float) {
         // También en pausa: una obra puede terminarse pagando o mientras la app estuvo en segundo plano
         anunciarTerminadas()
         val textoObras = "OBRAS ${GestorCuadrillas.ocupadas}/${GestorCuadrillas.cuadrillas}" +
@@ -2094,11 +2186,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         if (reputation != lastReputation) {
             lastReputation = reputation
             reputationLabel?.setText("Reputación $reputation%")
-            reputationLabel?.color = when {
-                reputation >= 75 -> Color.GREEN
-                reputation >= 40 -> Color.GOLD
-                else             -> Color.WHITE
-            }
+            reputationLabel?.color = ColoresReputacion.de(reputation)
         }
 
         // Barra y etiqueta del ciclo escolar; el texto solo se rehace cuando cambia.
@@ -2120,11 +2208,12 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             }
         }
 
-        if (GameState.dinero != lastMoney) {
-            lastMoney = GameState.dinero
+        val saldoVisible = moneyCounter.actualizar(GameState.dinero, delta)
+        if (saldoVisible != lastMoney) {
+            lastMoney = saldoVisible
             moneyLabel?.setText(formatMoney(lastMoney))
             // Sin fondos el saldo se pinta en rojo (regla de saldo no negativo, Entrega 1)
-            moneyLabel?.color = if (lastMoney <= 0L) Color.RED else Color.WHITE
+            moneyLabel?.color = if (GameState.dinero <= 0L) Color.RED else Color.WHITE
         }
 
         if (cachedTotalAlumnos != lastStudents) {
@@ -2333,6 +2422,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         backgroundTexture.dispose()
         menuIconTexture.dispose()
         highlightTexture.dispose()
+        if (coinAnimatorLazy.isInitialized()) coinAnimator.dispose()
         bubbleTextureCargada?.dispose()
         worldFont.dispose()
         labelBgTexture.dispose()
@@ -2442,8 +2532,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
 
     // ── Eventos de decisión ───────────────────────────────────────────
     private fun mostrarDecision(evento: DecisionEvent) {
-        currentInfoWindow?.remove()
-        currentInfoWindow = null
+        cerrarVentanasAbiertas()
         cerrarInterior()
 
         decisionWindow = DecisionEventWindow(

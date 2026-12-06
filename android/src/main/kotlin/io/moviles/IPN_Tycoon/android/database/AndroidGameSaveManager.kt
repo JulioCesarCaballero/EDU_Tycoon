@@ -77,7 +77,11 @@ class AndroidGameSaveManager(
                 null
             }
             Gdx.app.postRunnable {
-                if (entity != null) aplicarPartida(entity)
+                if (entity != null) {
+                    aplicarPartida(entity)
+                    // El historial de monedas es de la sesión: empieza con el saldo cargado.
+                    io.moviles.IPN_Tycoon.engine.CoinHistoryManager.reiniciar(entity.dinero, "Saldo al cargar la partida")
+                }
                 onDone(entity != null)
             }
         }

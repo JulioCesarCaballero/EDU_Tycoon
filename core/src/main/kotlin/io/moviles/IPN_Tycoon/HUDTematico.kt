@@ -1,6 +1,7 @@
 package io.moviles.IPN_Tycoon
 
 import com.badlogic.gdx.scenes.scene2d.InputEvent
+import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.ProgressBar
 import com.badlogic.gdx.scenes.scene2d.ui.Table
@@ -12,12 +13,16 @@ object HUDTematico {
         val raiz: Table,
         val energia: ProgressBar,
         val salud: ProgressBar,
-        val xp: ProgressBar
+        val xp: ProgressBar,
+        /** Tarjeta de DINERO: destino de las monedas voladoras y su rebote (#14). */
+        val dinero: Table
     )
 
     fun crear(
         dinero: Label, alumnos: Label, conocimiento: Label,
         energiaTexto: Label, saludTexto: Label,
+        alDinero: (() -> Unit)? = null,
+        alAlumnos: (() -> Unit)? = null,
         alMenu: () -> Unit
     ): Componentes {
         val energiaBar = UIEstiloPaso5.barra(20f, ProgresoAdministrador.energia.toFloat(), "energia")
@@ -29,7 +34,8 @@ object HUDTematico {
 
         fun tarjeta(
             titulo: String, icono: String, valor: Label,
-            barra: ProgressBar?, ancho: Float
+            barra: ProgressBar?, ancho: Float,
+            alTocar: (() -> Unit)? = null
         ): Table {
             val tarjeta = Table().apply {
                 background = UIEstiloPaso5.panel
@@ -50,6 +56,13 @@ object HUDTematico {
                     .padTop(2f).left().row()
             }
             tarjeta.add(contenido).left().expandX()
+            if (alTocar != null) {
+                // Tocar la tarjeta abre su ventana de detalle (#14)
+                tarjeta.touchable = Touchable.enabled
+                tarjeta.addListener(object : ClickListener() {
+                    override fun clicked(event: InputEvent?, x: Float, y: Float) = alTocar()
+                })
+            }
             return tarjeta
         }
 
@@ -58,9 +71,11 @@ object HUDTematico {
             .width(130f).height(50f).padRight(4f)
         fila.add(tarjeta("SALUD", "salud", saludTexto, saludBar, 126f))
             .width(126f).height(50f).padRight(4f)
-        fila.add(tarjeta("DINERO", "monedas", dinero, null, 119f))
+        // isTransform solo en DINERO: necesita escalar para el rebote de las monedas.
+        val dineroTarjeta = tarjeta("DINERO", "monedas", dinero, null, 119f, alDinero).apply { isTransform = true }
+        fila.add(dineroTarjeta)
             .width(119f).height(50f).padRight(4f)
-        fila.add(tarjeta("ALUMNOS", "alumnos", alumnos, null, 122f))
+        fila.add(tarjeta("ALUMNOS", "alumnos", alumnos, null, 122f, alAlumnos))
             .width(122f).height(50f).padRight(4f)
         fila.add(tarjeta("CONOCIMIENTO", "conocimiento", conocimiento, xpBar, 172f))
             .width(172f).height(50f).padRight(4f)
@@ -75,6 +90,6 @@ object HUDTematico {
             top()
             add(fila).padTop(3f).center()
         }
-        return Componentes(raiz, energiaBar, saludBar, xpBar)
+        return Componentes(raiz, energiaBar, saludBar, xpBar, dineroTarjeta)
     }
 }

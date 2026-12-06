@@ -284,3 +284,24 @@ Esta matriz cubre el flujo principal, estados límite, ciclo de vida y accesibil
 | **DEC-10** | Bloqueos | Tocar DECORAR con una decisión abierta o dentro de un interior. | No se abre el catálogo. | Como se esperaba. | **PASS** |
 | **DEC-11** | Menú de pausa y estadísticas | MENÚ → «Decoraciones politécnicas» y «Estadísticas». | Abre el catálogo; Estadísticas muestra «Decoraciones 2/8 (+24 % pop.)» y el bienestar. | Como se esperaba. | **PASS** |
 | **DEC-12** | Paros y asamblea | Varios ciclos con déficit de decoraciones. | Eventos de paro y la decisión de asamblea más frecuentes. | Cubierto por `HuelgaDecoracionesTest`; en el emulador no salió un paro en los ciclos observados. | **PARCIAL** |
+
+# Matriz de pruebas — Monedas voladoras, contador progresivo y ventanas del HUD (#14)
+
+## Entorno
+
+- **Dispositivo**: AVD Medium Phone API 35, 2400×1080, compilación de depuración, partida cargada (2 edificios, ciclo 22).
+- **Pruebas automáticas**: `./gradlew :core:test` (251 pruebas, 0 fallos; incluye `CoinHistoryManagerTest`, `HudMetricsHelperTest` y `CoinHistoryGastosTest`). El #14 no cambia el esquema de Room.
+- **Integración con main**: las ventanas y las monedas se conectan al HUD de tarjetas de main (`HUDTematico`). La barra `TopHudBar` del PR no se usa y se quitó junto con sus dos íconos.
+
+## Pruebas manuales
+
+| ID | Escenario | Pasos | Resultado esperado | Resultado real | Estado |
+|---|---|---|---|---|:---:|
+| **MON-01** | Cobro con monedas voladoras | Tocar la burbuja de un edificio listo. | Onda dorada, leyenda «+$X» y monedas que vuelan al icono de la tarjeta DINERO, que rebota; el saldo sube poco a poco hasta el total exacto. | Consultorio: +$25.0K, el saldo pasó de 46.90M a 46.93M al llegar las monedas. | **PASS** |
+| **MON-02** | Ventana de Dinero | Tocar la tarjeta DINERO y bajar hasta el final. | Saldo exacto, ingresos y gastos de la sesión, cómo conseguir monedas e historial reciente. | Como se esperaba; sin glifos faltantes. | **PASS** |
+| **MON-03** | Historial de monedas | Responder decisiones, encender luces, comprar una decoración, sufrir un evento. | Cada movimiento aparece con su ciclo, concepto y monto; el número de ciclo coincide con el del HUD. | Se anotaron «Evento: Fuga de agua», «Decisión: Donación con condiciones», «Luces nocturnas» y la decoración. | **PASS** |
+| **MON-04** | Ventana de Alumnos | Tocar la tarjeta ALUMNOS. | El total coincide con la tarjeta (rival y bono de decoraciones incluidos) y hay desglose por plantel con su tiempo de producción. | 600 alumnos en la tarjeta y en la ventana; Consultorio 250 y Biblioteca 350. | **PASS** |
+| **MON-05** | Ventana de Reputación | Tocar la etiqueta «Reputación». | Reputación actual con su rango y color, desglose por edificios y decisiones, escala de colores. | 8 % (Baja) = 3 % por edificios + 5 % por decisiones; la etiqueta del HUD usa los mismos colores. | **PASS** |
+| **MON-06** | Bloqueos | Tocar DINERO con una decisión abierta; abrir el MENÚ con una ventana del HUD abierta. | Con la decisión no se abre nada; el menú cierra la ventana del HUD. | Como se esperaba. Tocar el mapa también la cierra. | **PASS** |
+| **MON-07** | Cargar partida | Cargar el slot 2 y abrir la ventana de Dinero. | El historial empieza con «Saldo al cargar la partida» y el ciclo actual. | «[Ciclo 31] Saldo al cargar la partida: +$46.93M». | **PASS** |
+| **MON-08** | Gastos de cuadrillas, comida y retos | Encargar y cancelar una obra, comer, superar un reto. | Se anotan la compra, el reembolso (resta de los gastos, no cuenta como ingreso), la comida y la recompensa. | Cubierto por `CoinHistoryGastosTest`; en el emulador no se encargó obra en esta sesión. | **PARCIAL** |
