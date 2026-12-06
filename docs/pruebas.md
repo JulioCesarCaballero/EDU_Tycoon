@@ -228,3 +228,59 @@ vive en el fork:
 TalkBack no aplica: libGDX dibuja la interfaz en un único lienzo OpenGL y no
 expone sus controles al árbol de accesibilidad de Android (limitación previa a
 esta característica). Por eso CP-R13 se basa en área táctil, contraste y texto.
+
+---
+
+# Matriz de pruebas — Entrega 1: regla de saldo no negativo
+
+Esta matriz cubre el flujo principal, estados límite, ciclo de vida y accesibilidad de la Entrega 1, además de la regla de saldo no negativo para eventos de gasto.
+
+## Entorno
+
+- **Dispositivo / SO**: dispositivo Android físico (Xiaomi / Samsung / Pixel) y Android Virtual Device (AVD).
+- **SDK / nivel de API**: Android 16 (API 36) / target API 36 (`minSdk 21`).
+- **Versión de la aplicación**: `1.3.1` (`versionCode 5`).
+- **Frameworks**: Kotlin 2.2.10, libGDX 1.14.0, libKTX 1.13.1-rc1.
+
+## Matriz inicial (Sección 2.6)
+
+| ID | Caso de prueba | Categoría | Condiciones iniciales / pasos | Resultado esperado | Resultado real | Estado |
+|:---|:---|:---|:---|:---|:---|:---:|
+| **TC-01** | Flujo feliz: ingreso pasivo y mejora de edificio | Juego principal | 1. Iniciar la app.<br>2. Completar el diálogo inicial.<br>3. Esperar un ciclo de 30 s.<br>4. Tocar el edificio ESCOM y seleccionar Mejorar. | Se acredita el ingreso pasivo; aumenta el saldo; sube el nivel del edificio y el porcentaje de reputación. | Se acreditó el ingreso y el HUD reflejó correctamente el nuevo nivel y la capacidad de alumnos. | **PASS** |
+| **TC-02** | Saldo insuficiente para comprar un edificio | Límite / error | 1. Tener un saldo menor al costo del edificio.<br>2. Abrir `BuildingInfoWindow` de una propiedad sin comprar o mejorable.<br>3. Intentar pulsar el botón de compra. | El botón se deshabilita o muestra «¡Saldo insuficiente!», evitando que el dinero sea negativo. | Se impidió la acción; el botón mostró el aviso rojo y el saldo permaneció intacto. | **PASS** |
+| **TC-03** | Recreación de pantalla / pausa y reanudación | Ciclo de vida | 1. Abrir la pantalla de juego.<br>2. Minimizar la app o abrir la vista de aplicaciones recientes.<br>3. Reanudar la app. | El contexto y las texturas se reanudan sin fallos, corrupción de memoria ni problemas en el ciclo de renderizado. | El juego se reanudó en orientación horizontal sin ANR ni cierre inesperado. | **PASS** |
+| **TC-04** | Modo sin conexión / red no disponible | Conectividad | 1. Activar modo avión.<br>2. Iniciar el juego.<br>3. Jugar ciclos y mejorar edificios. | El juego funciona localmente con persistencia Room y sin depender de servidores externos. | Funcionamiento autónomo completo; no se requiere conexión a internet. | **PASS** |
+| **TC-05** | Accesibilidad y escala de UI (texto y contraste) | Accesibilidad | 1. Ajustar la escala del sistema al máximo (130%+).<br>2. Revisar etiquetas del HUD y textos de eventos. | El texto se mantiene legible sobre fondos oscuros y no se superpone con los botones. | Textos legibles y de alto contraste; las áreas táctiles siguieron respondiendo. | **PASS** |
+
+## QA: regla de saldo no negativo (Sección 3.6 / Feature #1)
+
+| ID | Escenario | Pasos | Resultado esperado | Resultado real | Estado |
+|---|---|---|---|---|:---:|
+| **TC-06** | Evento de gasto con fondos suficientes | 1. Saldo = $500,000.<br>2. Ocurre un evento (p. ej., fuga de agua de -$25,000). | Se descuenta el gasto completo ($475,000 restantes); el HUD sigue en dorado. | Se descontaron $25,000; el saldo se actualizó y el aviso mostró la deducción normal. | **PASS** |
+| **TC-07** | Gasto superior al saldo (límite en cero) | 1. Saldo = $30,000.<br>2. Evento de costo $50,000.<br>3. Se ejecuta `descontarHastaCero(50000)`. | El saldo queda estrictamente en **$0** (`maxOf(0L, ...)`); nunca es negativo. | El saldo quedó en $0. | **PASS** |
+| **TC-08** | Aviso visual de fondos agotados | 1. Activar un gasto que reduzca el saldo a $0. | El texto y el símbolo `$` del HUD se ponen en **rojo**; el aviso del evento añade «(fondos en cero)» (la fuente del juego no trae «¡»). | El HUD cambió a rojo y el aviso advirtió que los fondos se agotaron. | **PASS** |
+| **TC-09** | Pruebas unitarias automatizadas (`GameStateTest`) | Ejecutar `./gradlew test`. | Pasan las pruebas unitarias que validan los límites de `descontarHastaCero()`. | 5 pruebas ejecutadas, 0 fallos; `BUILD SUCCESSFUL`. | **PASS** |
+
+# Matriz de pruebas — Decoraciones politécnicas (#11)
+
+## Entorno
+
+- **Dispositivo**: AVD Medium Phone API 35, 2400×1080, compilación de depuración.
+- **Pruebas automáticas**: `./gradlew :core:test` (239 pruebas, incluye `DecoracionPopularidadTest`, `HuelgaDecoracionesTest` y `MapaDecoracionesTest`) y `./gradlew :android:connectedDebugAndroidTest` (migraciones 4→9 de Room).
+
+## Pruebas manuales
+
+| ID | Escenario | Pasos | Resultado esperado | Resultado real | Estado |
+|---|---|---|---|---|:---:|
+| **DEC-01** | Botón DECORAR y bienestar | Partida nueva. | Abajo a la derecha aparecen el bienestar (80 %, +0 % pop.) y DECORAR, sin encimarse con OBRAS. | Como se esperaba. | **PASS** |
+| **DEC-02** | Ver zona en mapa | Catálogo → «Ver zona en mapa» de cada decoración. | La cámara va a la zona, la resalta y abre la ficha si no está comprada. | Las 8 zonas se enfocan bien. | **PASS** |
+| **DEC-03** | Compra e instalación | Comprar desde la ficha y desde el catálogo. | Se descuenta el costo, la losa aparece sobre pasto sin tapar banquetas ni edificios, y se ocultan los árboles o mesas que quedaban debajo. | 7 de 8 instaladas en el emulador (la estatua, sin saldo); la estatua se revisó en la vista previa del mapa. | **PASS** |
+| **DEC-04** | Saldo insuficiente | Abrir una decoración más cara que el saldo. | «Faltan $X» en el catálogo y «SALDO INSUFICIENTE» deshabilitado en la ficha. | Como se esperaba. | **PASS** |
+| **DEC-05** | Bienestar no baja al decorar | Instalar la primera decoración con 0–1 edificios. | El bienestar sube (80 % → 87 %). | Como se esperaba. | **PASS** |
+| **DEC-06** | Déficit de decoraciones | Comprar 2 edificios sin decoraciones. | Bienestar 48 % en naranja (Inconforme). | Como se esperaba. | **PASS** |
+| **DEC-07** | Aviso del Ing. Cárdenas | Partida nueva, comprar un edificio y esperar un ciclo. | Aparece el diálogo, enfoca el establo, pausa el juego y no se repite al recargar la partida. | Como se esperaba; espera a que se cierre el resumen del día. | **PASS** |
+| **DEC-08** | Persistencia | Instalar 3, salir al menú, cerrar el emulador y cargar el slot. | Siguen instaladas, con el mismo saldo y bono. | Como se esperaba. | **PASS** |
+| **DEC-09** | Reinicio por salud en cero | Dejar que la salud llegue a 0 y reiniciar. | La partida nueva empieza sin decoraciones y reaparece lo que estaban ocultando. | Como se esperaba. | **PASS** |
+| **DEC-10** | Bloqueos | Tocar DECORAR con una decisión abierta o dentro de un interior. | No se abre el catálogo. | Como se esperaba. | **PASS** |
+| **DEC-11** | Menú de pausa y estadísticas | MENÚ → «Decoraciones politécnicas» y «Estadísticas». | Abre el catálogo; Estadísticas muestra «Decoraciones 2/8 (+24 % pop.)» y el bienestar. | Como se esperaba. | **PASS** |
+| **DEC-12** | Paros y asamblea | Varios ciclos con déficit de decoraciones. | Eventos de paro y la decisión de asamblea más frecuentes. | Cubierto por `HuelgaDecoracionesTest`; en el emulador no salió un paro en los ciclos observados. | **PARCIAL** |

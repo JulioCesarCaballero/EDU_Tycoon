@@ -26,5 +26,7 @@ data class EscuelaEntity(
     /** Cuadrillas y obras en curso (ver GestorCuadrillas.exportar). Vacío = sin obras. */
     val obrasJson: String      = "",
     /** Progreso del administrador (ver ProgresoAdministrador.serializar). Vacío = progreso inicial. */
-    val progresoJson: String   = ""
+    val progresoJson: String   = "",
+    /** IDs de decoraciones instaladas en el campus (ver DecoracionRepository.serializar). */
+    val decoracionesJson: String = ""
 )

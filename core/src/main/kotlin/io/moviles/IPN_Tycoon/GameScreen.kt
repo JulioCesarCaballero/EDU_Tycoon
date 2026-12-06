@@ -37,10 +37,13 @@ import com.badlogic.gdx.utils.viewport.ExtendViewport
 import com.badlogic.gdx.scenes.scene2d.actions.Actions
 import io.moviles.IPN_Tycoon.engine.AudioManager
 import io.moviles.IPN_Tycoon.engine.BuildingIncomeManager
+import io.moviles.IPN_Tycoon.engine.CampusPopularidadManager
+import io.moviles.IPN_Tycoon.engine.CardenasDecoracionAdvisor
 import io.moviles.IPN_Tycoon.engine.CycleTimeController
 import io.moviles.IPN_Tycoon.engine.DecisionEngine
 import io.moviles.IPN_Tycoon.engine.DecisionEvent
 import io.moviles.IPN_Tycoon.engine.EconomyEngine
+import io.moviles.IPN_Tycoon.engine.EstadoAnimoEstudiantil
 import io.moviles.IPN_Tycoon.engine.EstudiantesEngine
 import io.moviles.IPN_Tycoon.engine.EventEngine
 import io.moviles.IPN_Tycoon.engine.EventoEfecto
@@ -289,6 +292,18 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         buildingTextureCache[key] = tex
         return tex
     }
+
+    /** Se carga solo al instalar la decoración: las que no se compran no ocupan memoria. */
+    private fun getDecoracionTexture(deco: Decoracion): Texture? =
+        decoracionTextureCache.getOrPut(deco.textureName) {
+            val archivo = Gdx.files.internal("Mapa/Decoraciones/${deco.textureName}.png")
+            if (archivo.exists()) {
+                Texture(archivo).apply { setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear) }
+            } else {
+                Gdx.app.error("EDU_DECO", "Falta el PNG de ${deco.id}: Mapa/Decoraciones/${deco.textureName}.png")
+                null
+            }
+        }
 
     private val worldFont: BitmapFont by lazy {
         val skinFont = Scene2DSkin.defaultSkin.getFont("default-font")
@@ -625,6 +640,35 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
     )
     private val renderEntries = mutableListOf<RenderEntry>()
 
+    // ── Decoraciones politécnicas (#11) ──────────────────────────────
+    /**
+     * Una decoración ubicada en el mapa. Todo sale del TMX: [area] es su rectángulo de
+     * `Logica_Decoraciones` (coordenadas de libGDX, las mismas del toque) y el anclaje y
+     * el tamaño del dibujo son el punto de `Puntos_Decoraciones` con `renderW`/`renderH`.
+     */
+    private class DecoracionEnMapa(
+        val decoracion: Decoracion,
+        val area:       Rectangle,
+        val worldX:     Float,   // centro inferior del dibujo
+        val worldY:     Float,
+        val ancho:      Float,
+        val alto:       Float,
+        val sortY:      Float,
+        val centroX:    Float,   // centro de la losa, para etiqueta y resaltado
+        val centroY:    Float,
+        val nameLayout: GlyphLayout,
+        val nameBgW:    Float,
+        val nameBgH:    Float
+    )
+    private val decoracionesEnMapa = mutableListOf<DecoracionEnMapa>()
+    private val decoracionTextureCache = mutableMapOf<String, Texture?>()
+    private var decoHighlightPos: Vector2? = null
+    private var decoHighlightTimer = 0f
+    private var decoHighlightSize = 0f
+    private var bienestarLabel: Label? = null
+    private var lastDecoCount = -1
+    private var lastFelicidad = -1
+
     // OPTIMIZACIÓN: Acumuladores pre-calculados para HUD — solo se recalculan
     // cuando cambia el estado de una propiedad, no en cada frame
     private var cachedTotalAlumnos:   Int = 0
@@ -843,6 +887,13 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
                 // 1. PRIORIDAD: una burbuja de ingresos lista para cobrar
                 if (cobrarBurbujaEn(worldTouch.x, worldTouch.y)) return true
 
+                // 2. Decoraciones (#11): su área es exacta y va antes que las
+                // hitboxes de edificios, que son rectángulos amplios.
+                decoracionesEnMapa.firstOrNull { it.area.contains(tiledX, tiledY) }?.let {
+                    abrirFichaDecoracion(it.decoracion)
+                    return true
+                }
+
                 try {
                     // Seleccion por la posicion VISUAL de mejoras movidas en Tiled.
                     // Solo nivel >= 2; niveles 1 y desbloqueos mantienen las hitboxes.
@@ -1011,6 +1062,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         AudioManager.reproducirSonidoDinero()
         showObraToast(terminadas)
         autoGuardado.guardarAhora()
+        verificarEventoCardenasDecoracion()
     }
 
     /** Se encargó, canceló o adelantó una obra: el terreno muestra o quita su plano. */
@@ -1033,6 +1085,122 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         val ventana = VentanaCuadrillas(::abrirObra, ::alCambiarObras)
         currentInfoWindow = ventana
         stage.addActor(ventana)
+    }
+
+    // ── Decoraciones politécnicas (#11) ──────────────────────────────
+
+    /** Lee de Tiled dónde va cada decoración. Se llama una vez al cargar el mapa. */
+    private fun prepararDecoraciones() {
+        decoracionesEnMapa.clear()
+        val m = map ?: return
+        val altoMapa = (m.properties.get("height", Int::class.java) ?: 0) *
+            (m.properties.get("tileheight", Int::class.java) ?: 0).toFloat()
+        val areas = m.layers.get("Logica_Decoraciones")?.objects
+            ?.filterIsInstance<RectangleMapObject>()?.associateBy { it.name ?: "" } ?: emptyMap()
+        val puntos = m.layers.get("Puntos_Decoraciones")?.objects
+            ?.filterIsInstance<PointMapObject>()?.associateBy { it.name ?: "" } ?: emptyMap()
+        for (deco in DecoracionRepository.decoraciones.values) {
+            val area = areas[deco.id]?.rectangle
+            val punto = puntos[deco.id]
+            if (area == null || punto == null) {
+                Gdx.app.error("EDU_DECO", "${deco.id} sin ubicación en el mapa: revisa Logica_Decoraciones y Puntos_Decoraciones")
+                continue
+            }
+            val ancho = (punto.properties.get("renderW") as? Number)?.toFloat() ?: area.width * 2f
+            val alto = (punto.properties.get("renderH") as? Number)?.toFloat() ?: ancho * 0.58f
+            val p = punto.point
+            val cx = area.x + area.width * 0.5f
+            val cy = area.y + area.height * 0.5f
+            val layout = GlyphLayout(worldFont, deco.nombre)
+            decoracionesEnMapa.add(DecoracionEnMapa(
+                decoracion = deco,
+                area = Rectangle(area),
+                worldX = p.x + p.y,
+                worldY = (p.y - p.x) * 0.5f,
+                ancho = ancho,
+                alto = alto,
+                // Igual que _eduSortY: la Y original del TMX (el cargador la invierte).
+                sortY = altoMapa - p.y,
+                centroX = cx + cy,
+                centroY = (cy - cx) * 0.5f,
+                nameLayout = layout,
+                nameBgW = layout.width + 80f,
+                nameBgH = layout.height + 40f
+            ))
+        }
+        Gdx.app.log("EDU_DECO", "Decoraciones en el mapa: ${decoracionesEnMapa.size}/${DecoracionRepository.decoraciones.size}")
+    }
+
+    private fun onDecoracionInstalada(deco: Decoracion) {
+        AudioManager.reproducirSonidoDinero()
+        sincronizarEdificiosComprados()
+        decoracionesEnMapa.find { it.decoracion === deco }?.let { d ->
+            floatingEffects.add(FloatingRevenueEffect(
+                text = "+${deco.bonoPopularidadPct}% popularidad",
+                worldX = d.centroX,
+                worldY = d.worldY + d.alto
+            ))
+        }
+        hudDirty = true
+        autoGuardado.guardarAhora()
+    }
+
+    /** Centra la cámara en la decoración y la resalta unos segundos. */
+    private fun enfocarDecoracion(deco: Decoracion, segundos: Float = 5.5f) {
+        val d = decoracionesEnMapa.find { it.decoracion === deco } ?: return
+        targetCameraPos.set(d.centroX, d.centroY, 0f)
+        initialZoom = 3.2f
+        camera.zoom = 3.2f
+        decoHighlightPos = Vector2(d.centroX, d.centroY)
+        decoHighlightSize = d.ancho * 1.1f
+        decoHighlightTimer = segundos
+    }
+
+    private fun abrirFichaDecoracion(deco: Decoracion) {
+        currentInfoWindow?.remove()
+        val ficha = DecoracionSpotWindow(deco) { onDecoracionInstalada(it) }
+        currentInfoWindow = ficha
+        ficha.show(stage)
+    }
+
+    private fun abrirMenuDecoraciones() {
+        if (decisionWindow != null || interiorAbierto != null) return
+        currentInfoWindow?.remove()
+        currentInfoWindow = null
+        DecoracionMenuWindow(
+            onIrAZona = { deco ->
+                enfocarDecoracion(deco)
+                if (!deco.comprada) abrirFichaDecoracion(deco)
+            },
+            onDecoracionComprada = { onDecoracionInstalada(it) },
+            onMostrarConsejoCardenas = { mostrarEventoCardenasDecoracion() }
+        ).show(stage)
+    }
+
+    /** El Ing. Cárdenas avisa una vez por partida si el campus crece sin decoraciones. */
+    private fun verificarEventoCardenasDecoracion() {
+        // Con el resumen del día abierto el diálogo quedaría encimado: se reintenta el siguiente ciclo.
+        if (decisionWindow != null || interiorAbierto != null || dialogoActor?.isVisible == true ||
+            resumenDiaVentana?.stage != null) return
+        if (CardenasDecoracionAdvisor.debeDispararEvento(ciclosJugados = GameState.ciclosJugados)) {
+            mostrarEventoCardenasDecoracion()
+        }
+    }
+
+    private fun mostrarEventoCardenasDecoracion() {
+        CardenasDecoracionAdvisor.avisoAutomaticoMostrado = true
+        currentInfoWindow?.remove()
+        currentInfoWindow = null
+        val actor = dialogoActor ?: return
+        // En una partida cargada el diálogo no está en la escena: stage.clear() lo quitó.
+        if (actor.stage !== stage) stage.addActor(actor)
+        actor.setSize(stage.width, stage.height)
+        actor.toFront()
+        val ejemplo = DecoracionRepository.getDecoracion("establo_burritos")
+        actor.mostrarConversacion(CardenasDecoracionAdvisor.construirDialogos(
+            onEnfocarEjemplo = { ejemplo?.let { enfocarDecoracion(it, segundos = 8f) } },
+            onFinalizarEnfoque = { decoHighlightPos = null; decoHighlightTimer = 0f }
+        ))
     }
 
     // EDU_EDITOR_NIVELES_TILED_V1 / EDU_GEOMETRIA_RELATIVA_V3: datos pequeños por nivel.
@@ -1180,8 +1348,24 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             ))
             if (nivelRival > 0) delRival++
         }
+        // Decoraciones instaladas (#11): van en la capa Edificios con el mismo orden de
+        // profundidad que el resto, y lo que tapaban en el mapa deja de dibujarse.
+        val instaladas = HashSet<String>()
+        decoracionesEnMapa.forEachIndexed { i, d ->
+            if (!d.decoracion.comprada) return@forEachIndexed
+            instaladas.add(d.decoracion.id)
+            val texture = getDecoracionTexture(d.decoracion) ?: return@forEachIndexed
+            purchased.add(IsometricObjectLayerRenderer.PurchasedSprite(
+                id = "deco:${d.decoracion.id}", texture = texture,
+                worldX = d.worldX, worldY = d.worldY,
+                width = d.ancho, height = d.alto,
+                rotation = 0f, flipX = false, flipY = false,
+                sortY = d.sortY, sortIndex = ORDEN_DECORACIONES + i
+            ))
+        }
+        objectLayerRenderer?.setDecoracionesInstaladas(instaladas)
         objectLayerRenderer?.setPurchasedSprites(purchased)
-        Gdx.app.log("EDU_BUILD", "Sprites en escena: ${purchased.size} (del rival: $delRival)")
+        Gdx.app.log("EDU_BUILD", "Sprites en escena: ${purchased.size} (del rival: $delRival, decoraciones: ${instaladas.size})")
     }
 
     /**
@@ -1313,6 +1497,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             Gdx.app.log("EDU_BUILD", "REGISTRO id=$id, comprada=${propiedad.comprada}, anclaje=${anchor != null}, origen=${origen != null}, posicion=($wx,$wy)")
         }
         Gdx.app.log("EDU_BUILD", "RESUMEN: ${registrados}/${PropiedadRepository.propiedades.size} propiedades, anclajes ausentes=$sinAnclaje")
+        prepararDecoraciones()
         sincronizarEdificiosComprados()
         recalcularHUDCache()
     }
@@ -1374,12 +1559,16 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         val hud5 = HUDTematico.crear(
             moneyLabel!!, alumnosLabel!!, knowledgeLabel!!, energyLabel!!, healthLabel!!
         ) {
-            PauseMenuWindow(game) {
-                // Antes de modoCarga = false: hide() ya no guardaría.
-                autoGuardado.guardarAhora()
-                modoCarga = false
-                game.setScreen<SeleccionPartida>()
-            }.show(stage)
+            PauseMenuWindow(
+                game = game,
+                onGoToMainMenu = {
+                    // Antes de modoCarga = false: hide() ya no guardaría.
+                    autoGuardado.guardarAhora()
+                    modoCarga = false
+                    game.setScreen<SeleccionPartida>()
+                },
+                onOpenDecoraciones = { abrirMenuDecoraciones() }
+            ).show(stage)
         }
         energyProgress = hud5.energia
         healthProgress = hud5.salud
@@ -1394,6 +1583,26 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             setFillParent(true)
             bottom().left()
             add(obrasBoton).width(150f).height(44f).pad(12f)
+        })
+
+        // ── Decoraciones y bienestar estudiantil (#11), en la esquina libre ──
+        val decorarBoton = TextButton("DECORAR", skin).apply {
+            color = Color.GOLD
+            onChange { abrirMenuDecoraciones() }
+        }
+        // fontColor blanco: Label multiplica fontColor por color, y el color cambia según el ánimo.
+        bienestarLabel = Label("", Label.LabelStyle(font, Color.WHITE)).apply { setFontScale(0.75f) }
+        lastDecoCount = -1
+        lastFelicidad = -1
+        stage.addActor(Table().apply {
+            setFillParent(true)
+            bottom().right()
+            add(Table().apply {
+                background = whiteDrawable
+                pad(2f, 8f, 2f, 8f)
+                add(bienestarLabel)
+            }).right().padRight(12f).row()
+            add(decorarBoton).width(150f).height(44f).pad(4f, 12f, 12f, 12f)
         })
 
         // ── Reloj del día y botón de luces nocturnas (#13) ──
@@ -1414,6 +1623,13 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
                 add(lucesButton).height(28f)
             }).padTop(92f)
         })
+
+        // Una partida cargada no tiene el diálogo en la escena (stage.clear() lo quitó).
+        // Se agrega después del HUD para quedar encima cuando el Ing. Cárdenas habla.
+        dialogoActor?.let { actor ->
+            if (actor.stage !== stage) stage.addActor(actor) else actor.toFront()
+            actor.setSize(stage.width, stage.height)
+        }
     }
 
     /**
@@ -1680,6 +1896,30 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
                     if (!isVisible(entry.lWorldX, entry.lWorldY, entry.nameBgW, entry.nameBgH)) continue
                     worldFont.draw(r.batch, layout, entry.nameTextX, entry.nameTextY)
                 }
+
+                // Sitios de decoración libres (#11), en cian para distinguirlos de los edificios
+                r.batch.color = Color.WHITE
+                for (d in decoracionesEnMapa) {
+                    if (d.decoracion.comprada || !isVisible(d.centroX, d.centroY, d.nameBgW, d.nameBgH)) continue
+                    r.batch.draw(labelBgTexture, d.centroX - d.nameBgW / 2f, d.centroY - d.nameBgH / 2f, d.nameBgW, d.nameBgH)
+                }
+                worldFont.color = Color.CYAN
+                for (d in decoracionesEnMapa) {
+                    if (d.decoracion.comprada || !isVisible(d.centroX, d.centroY, d.nameBgW, d.nameBgH)) continue
+                    worldFont.draw(r.batch, d.nameLayout, d.centroX - d.nameLayout.width / 2f, d.centroY + d.nameLayout.height / 2f)
+                }
+            }
+
+            // Resaltado temporal al localizar una decoración desde el catálogo o el aviso de Cárdenas
+            if (decoHighlightTimer > 0f) {
+                decoHighlightTimer = (decoHighlightTimer - delta).coerceAtLeast(0f)
+                decoHighlightPos?.let { pos ->
+                    val size = decoHighlightSize * (1f + 0.12f * MathUtils.sin(decoHighlightTimer * 9f))
+                    r.batch.setColor(0.2f, 0.95f, 1f, 0.45f)
+                    r.batch.draw(highlightTexture, pos.x - size / 2f, pos.y - size / 4f, size, size / 2f)
+                    r.batch.color = Color.WHITE
+                }
+                if (decoHighlightTimer <= 0f) decoHighlightPos = null
             }
 
             // ====================== OBRAS: tiempo restante o turno en la cola (#13) ======================
@@ -1763,9 +2003,9 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
      * la comida o el descanso.
      */
     private fun juegoBloqueado(): Boolean {
-        if (decisionWindow != null || avisoMuerteVisible) return true
+        if (decisionWindow != null || avisoMuerteVisible || dialogoActor?.isVisible == true) return true
         for (actor in stage.actors) {
-            if (actor is PauseMenuWindow || actor is FinPartidaWindow ||
+            if (actor is PauseMenuWindow || actor is FinPartidaWindow || actor is DecoracionMenuWindow ||
                 actor is MinijuegoWindow || actor is VentanaComida || actor is VentanaDescanso) return true
         }
         return false
@@ -1783,6 +2023,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             hudDirty = true   // El ciclo avanza semestre y eventos → invalidar caché HUD
             autoGuardado.alTerminarCiclo()
             if (cicloDiaNoche.esAmanecer(GameState.ciclosJugados)) mostrarResumenDelDia()
+            verificarEventoCardenasDecoracion()
         }
 
         if (bloqueado || cycleTimeController.estaPausado) return false
@@ -1821,7 +2062,25 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             if (habiaEstado) sincronizarEdificiosComprados()
         }
 
+        val estadoCambio = hudDirty
         if (hudDirty) recalcularHUDCache()
+
+        // Bienestar estudiantil y bono de popularidad de las decoraciones (#11).
+        // Solo depende de lo comprado: se recalcula cuando cambia el estado, no en cada cuadro.
+        val numDecos = DecoracionRepository.cantidadCompradas()
+        if (estadoCambio || numDecos != lastDecoCount || lastFelicidad < 0) {
+            val felicidad = CampusPopularidadManager.indiceFelicidad()
+            lastDecoCount = numDecos
+            lastFelicidad = felicidad
+            val animo = CampusPopularidadManager.estadoAnimo()
+            bienestarLabel?.setText("Bienestar $felicidad%  |  +${CampusPopularidadManager.bonoPopularidadPct()}% pop.")
+            bienestarLabel?.color = when (animo) {
+                EstadoAnimoEstudiantil.ENTUSIASTA  -> Color.GREEN
+                EstadoAnimoEstudiantil.SATISFECHO  -> Color.CYAN
+                EstadoAnimoEstudiantil.INCONFORME  -> Color.ORANGE
+                EstadoAnimoEstudiantil.RIESGO_PARO -> Color.SALMON
+            }
+        }
 
         if (rivalActivo && cachedCuota != lastCuota) {
             lastCuota = cachedCuota
@@ -1864,6 +2123,8 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         if (GameState.dinero != lastMoney) {
             lastMoney = GameState.dinero
             moneyLabel?.setText(formatMoney(lastMoney))
+            // Sin fondos el saldo se pinta en rojo (regla de saldo no negativo, Entrega 1)
+            moneyLabel?.color = if (lastMoney <= 0L) Color.RED else Color.WHITE
         }
 
         if (cachedTotalAlumnos != lastStudents) {
@@ -2075,6 +2336,8 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         bubbleTextureCargada?.dispose()
         worldFont.dispose()
         labelBgTexture.dispose()
+        decoracionTextureCache.values.forEach { it?.dispose() }
+        decoracionTextureCache.clear()
         // Un nivel sin fachada propia comparte la textura del nivel 1: liberar cada una una vez.
         buildingTextureCache.values.filterNotNull().toSet().forEach { it.dispose() }
         buildingTextureCache.clear()
@@ -2129,6 +2392,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
                     initialZoom = 5f; camera.zoom = 5f
                     tutorialHighlightPos = null
                 },
+                Dialogo("Ing. Cárdenas", "Y recuerda: con el botón DECORAR, abajo a la derecha, puedes instalar símbolos politécnicos que atraen aspirantes y evitan paros.", "sprite_explicando.png"),
                 Dialogo("Ing. Cárdenas", "¡Ahora sí, pon la técnica al servicio de la patria! ¡¡HUÉLUM!!", "sprite_saludando.png")
             ))
         }
@@ -2145,7 +2409,8 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         val signo = if (esGasto) "-" else "+"
         eventTituloLabel?.setText(evento.titulo)
         eventTituloLabel?.setColor(if (esGasto) Color.RED else Color.GREEN)
-        eventEfectoLabel?.setText("${signo}\$${formatMoney(cantidad)}  —  ${evento.descripcion}")
+        val sinFondos = if (esGasto && GameState.dinero <= 0L) " (fondos en cero)" else ""
+        eventEfectoLabel?.setText("${signo}\$${formatMoney(cantidad)}$sinFondos: ${evento.descripcion}")
         eventEfectoLabel?.setColor(if (esGasto) Color.RED else Color.GREEN)
         toast.clearActions()
         toast.color.a = 0f
@@ -2260,6 +2525,8 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         /** Lado de la burbuja de cobro y radio en que se acepta el toque, en unidades del mundo. */
         const val BUBBLE_SIZE = 360f
         const val BUBBLE_TOUCH_RADIUS = 280f
+        /** Desempate de profundidad: con la misma Y, la decoración va después de los objetos de Tiled. */
+        const val ORDEN_DECORACIONES = 100_000
     }
 
     private fun formatMoney(v: Long) = when {

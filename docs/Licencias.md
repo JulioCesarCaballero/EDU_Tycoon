@@ -31,6 +31,7 @@ reemplazarlos por recursos propios o con licencia libre.
 | `bubble_coin.png` | Entrega 2 (#6) | Media | Ícono de la burbuja de ingresos sin fuente. |
 | `audio/campus.ogg` y los 18 de `audio/interiores/` | Campus estable (#7) | Media | Ambientes sin fuente. |
 | Edificios, interiores, caminantes, `Cielo/`, `Construccion/` e íconos de la interfaz | Campus estable (#7) y Entrega 2 (#6) | Media | Ilustraciones sin autor documentado; si se generaron con IA, anotar la herramienta. |
+| Los 8 dibujos de `Mapa/Decoraciones/` | Decoraciones (#11) | Media | Ilustraciones sin autor documentado; si se generaron con IA, anotar la herramienta. |
 
 > **Nota:** el repositorio original no documenta la autoría de los recursos gráficos. Se atribuyen al autor del proyecto original salvo que se indique lo contrario. Si se identifica un recurso de terceros, se agregará a esta tabla con su autor, sitio de origen y licencia.
 

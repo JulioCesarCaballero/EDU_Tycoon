@@ -34,6 +34,7 @@ controlado por IA compite contigo por el mismo mercado.
 | 👷 **Cuadrillas de obra** | Las compras y mejoras tardan: una cuadrilla las construye, las demás esperan en cola y puedes contratar más |
 | 🌙 **Día y noche** | De noche los edificios producen a la mitad, salvo que pagues por encender las luces; cada amanecer trae el resumen del día |
 | 📚 **Conocimiento, energía y salud** | Supera los retos de cada edificio para ganar conocimiento y desbloquear mejoras; descansa para recuperar energía y salud |
+| 🫏 **Decoraciones politécnicas** | Instala el Establo de Burritos Blancos, banderas, canchas o la estatua de Cárdenas para subir la popularidad; si creces sin áreas comunes, el alumnado se inconforma y hay paros |
 | 🚪 **Interiores** | Entra a los edificios comprados para ver su interior en cada nivel |
 | 💰 **Burbujas de ingresos** | Cada edificio produce a su ritmo; toca la burbuja de monedas para cobrar |
 | ⏩ **Control del tiempo** | Juega a 1x, acelera a 2x o pausa el ciclo escolar desde el HUD |

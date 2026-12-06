@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<map version="1.10" tiledversion="1.12.2" orientation="isometric" renderorder="right-down" width="500" height="500" tilewidth="64" tileheight="32" infinite="0" nextlayerid="27" nextobjectid="2477">
+<map version="1.10" tiledversion="1.12.2" orientation="isometric" renderorder="right-down" width="500" height="500" tilewidth="64" tileheight="32" infinite="0" nextlayerid="29" nextobjectid="2493">
  <tileset firstgid="1" source="calles/calles.tsx" />
  <tileset firstgid="170" source="Edificio1Mini.tsx" />
  <tileset firstgid="171" name="palapas" tilewidth="2400" tileheight="1308" tilecount="1" columns="0">
@@ -96,7 +96,11 @@
   <object id="1565" name="Dormitorios" x="4812" y="7128" width="1716" height="2168" />
   <object id="1568" name="Arte_Diseño_Deporte" x="10916" y="553.03" width="1886.61" height="1673.64" />
   <object id="1572" name="Gastronomia" x="740" y="6628" width="1480" height="2620" />
-  <object id="1605" gid="118" x="12369" y="4441" width="470" height="470" />
+  <object id="1605" gid="118" x="12369" y="4441" width="470" height="470">
+   <properties>
+    <property name="decoracionId" value="monumento_escudo_ipn" />
+   </properties>
+  </object>
   <object id="1660" gid="129" x="9288.41" y="13718.4" width="797.515" height="493.818" rotation="354.646" />
   <object id="1661" gid="129" x="9272.45" y="13172.8" width="797.515" height="493.818" rotation="354.646" />
   <object id="1662" gid="129" x="9263.36" y="12636.4" width="797.515" height="493.818" rotation="354.646" />
@@ -1031,9 +1035,17 @@
   <object id="1550" gid="156" x="8078.02" y="4400" width="272.118" height="281.154" rotation="52.7202" />
   <object id="1551" gid="156" x="8004.06" y="4066.52" width="285.596" height="291.847" rotation="96.9837" />
   <object id="1570" gid="155" x="11106.4" y="2550.1" width="1247.9" height="978.587" rotation="9.9674" />
-  <object id="1590" gid="118" x="11817" y="4401" width="470" height="470" />
+  <object id="1590" gid="118" x="11817" y="4401" width="470" height="470">
+   <properties>
+    <property name="decoracionId" value="monumento_escudo_ipn" />
+   </properties>
+  </object>
   <object id="1608" gid="118" x="12397" y="3421" width="470" height="470" />
-  <object id="1609" gid="118" x="12445" y="3965" width="470" height="470" />
+  <object id="1609" gid="118" x="12445" y="3965" width="470" height="470">
+   <properties>
+    <property name="decoracionId" value="monumento_escudo_ipn" />
+   </properties>
+  </object>
   <object id="1641" gid="159" x="6998" y="15278.5" width="3800" height="2463" />
   <object id="1642" gid="132" x="11075" y="11749" width="728" height="1172" />
   <object id="1643" gid="136" x="11576" y="12402" width="898" height="937" />
@@ -1316,8 +1328,16 @@
   <object id="2077" gid="130" x="8995.55" y="3974.01" width="674" height="424" rotation="4.72506" />
   <object id="2078" gid="130" x="9505" y="3994" width="674" height="424" rotation="4.72506" />
   <object id="2079" gid="130" x="9995" y="4000" width="674" height="424" rotation="4.72506" />
-  <object id="2080" gid="130" x="10481.8" y="4015.39" width="674" height="424" rotation="7.04902" />
-  <object id="2081" gid="108" x="10879" y="4193" width="706" height="1043" />
+  <object id="2080" gid="130" x="10481.8" y="4015.39" width="674" height="424" rotation="7.04902">
+   <properties>
+    <property name="decoracionId" value="establo_burritos" />
+   </properties>
+  </object>
+  <object id="2081" gid="108" x="10879" y="4193" width="706" height="1043">
+   <properties>
+    <property name="decoracionId" value="establo_burritos" />
+   </properties>
+  </object>
   <object id="2327" gid="107" x="11672.6" y="8420.88" width="509" height="670" />
   <object id="2328" gid="107" x="12396.8" y="8365.13" width="509" height="670" />
   <object id="2329" gid="120" x="12049" y="8429.83" width="374.758" height="321.879" />
@@ -1613,40 +1633,104 @@
   <object id="679" gid="2147483789" x="15523.6" y="13383.6" width="835.873" height="770.651" rotation="-2" />
   <object id="680" gid="141" x="15586.9" y="13136" width="815.417" height="817.878" rotation="2" />
   <object id="681" gid="141" x="15565.3" y="12662.1" width="815.417" height="817.878" rotation="2" />
-  <object id="1557" gid="118" x="11747" y="3807" width="470" height="470" />
+  <object id="1557" gid="118" x="11747" y="3807" width="470" height="470">
+   <properties>
+    <property name="decoracionId" value="monumento_escudo_ipn" />
+   </properties>
+  </object>
   <object id="1558" gid="118" x="11763" y="3207" width="470" height="470" />
-  <object id="1561" gid="2147483771" x="11989.3" y="3420.75" width="178" height="214" />
-  <object id="1563" gid="2147483771" x="11972" y="3996" width="178" height="214" />
+  <object id="1561" gid="2147483771" x="11989.3" y="3420.75" width="178" height="214">
+   <properties>
+    <property name="decoracionId" value="monumento_escudo_ipn" />
+   </properties>
+  </object>
+  <object id="1563" gid="2147483771" x="11972" y="3996" width="178" height="214">
+   <properties>
+    <property name="decoracionId" value="monumento_escudo_ipn" />
+   </properties>
+  </object>
   <object id="1622" gid="163" x="8145" y="13948.5" width="694" height="399" />
-  <object id="1626" gid="117" x="2894" y="9294" width="604" height="387" />
-  <object id="1627" gid="117" x="3460" y="9316.5" width="604" height="387" />
-  <object id="1628" gid="117" x="4042" y="9310.5" width="604" height="387" />
+  <object id="1626" gid="117" x="2894" y="9294" width="604" height="387">
+   <properties>
+    <property name="decoracionId" value="gimnasio_aire_libre" />
+   </properties>
+  </object>
+  <object id="1627" gid="117" x="3460" y="9316.5" width="604" height="387">
+   <properties>
+    <property name="decoracionId" value="gimnasio_aire_libre,cancha_futbol" />
+   </properties>
+  </object>
+  <object id="1628" gid="117" x="4042" y="9310.5" width="604" height="387">
+   <properties>
+    <property name="decoracionId" value="cancha_futbol" />
+   </properties>
+  </object>
   <object id="1638" gid="165" x="8430" y="13953" width="682" height="416" />
   <object id="1639" gid="2147483816" x="5551.85" y="14107.1" width="796" height="455.333" />
   <object id="1645" gid="131" x="7704" y="6642" width="922" height="1550" />
   <object id="1718" gid="106" x="1451.25" y="14394.8" width="1275" height="1614" />
   <object id="1722" gid="122" x="2810.64" y="14302.6" width="748.091" height="785.939" />
   <object id="1753" gid="107" x="1790.77" y="9353.55" width="509" height="670" />
-  <object id="1758" gid="107" x="2537.38" y="9417.78" width="509" height="670" />
+  <object id="1758" gid="107" x="2537.38" y="9417.78" width="509" height="670">
+   <properties>
+    <property name="decoracionId" value="gimnasio_aire_libre" />
+   </properties>
+  </object>
   <object id="1760" gid="120" x="2139.19" y="9401.18" width="374.758" height="321.879" />
   <object id="1761" gid="132" x="4424" y="10800" width="636" height="716" />
   <object id="1763" gid="132" x="3730" y="6914" width="636" height="716" />
-  <object id="1764" gid="123" x="3610.25" y="8903.75" width="267" height="237" />
-  <object id="1765" gid="123" x="2986.5" y="8881.5" width="267" height="237" />
-  <object id="1766" gid="131" x="2573" y="8785" width="350" height="622" />
+  <object id="1764" gid="123" x="3610.25" y="8903.75" width="267" height="237">
+   <properties>
+    <property name="decoracionId" value="cancha_futbol" />
+   </properties>
+  </object>
+  <object id="1765" gid="123" x="2986.5" y="8881.5" width="267" height="237">
+   <properties>
+    <property name="decoracionId" value="gimnasio_aire_libre" />
+   </properties>
+  </object>
+  <object id="1766" gid="131" x="2573" y="8785" width="350" height="622">
+   <properties>
+    <property name="decoracionId" value="gimnasio_aire_libre" />
+   </properties>
+  </object>
   <object id="1778" gid="107" x="914.432" y="6034.88" width="509" height="670" />
   <object id="1779" gid="107" x="1638.68" y="5979.13" width="509" height="670" />
   <object id="1780" gid="120" x="1290.91" y="6043.84" width="374.758" height="321.879" />
   <object id="1781" gid="107" x="2412.57" y="5997.9" width="509" height="670" />
   <object id="1782" gid="120" x="2005.28" y="6014.64" width="374.758" height="321.879" />
-  <object id="1820" gid="107" x="3214.44" y="6013.62" width="509" height="670" />
-  <object id="1821" gid="120" x="2866.67" y="6078.33" width="374.758" height="321.879" />
+  <object id="1820" gid="107" x="3214.44" y="6013.62" width="509" height="670">
+   <properties>
+    <property name="decoracionId" value="banderas_ipn" />
+   </properties>
+  </object>
+  <object id="1821" gid="120" x="2866.67" y="6078.33" width="374.758" height="321.879">
+   <properties>
+    <property name="decoracionId" value="banderas_ipn" />
+   </properties>
+  </object>
   <object id="1822" gid="107" x="3988.33" y="6032.39" width="509" height="670" />
-  <object id="1823" gid="120" x="3581.04" y="6049.13" width="374.758" height="321.879" />
-  <object id="1824" gid="107" x="3298.44" y="3593.62" width="509" height="670" />
+  <object id="1823" gid="120" x="3581.04" y="6049.13" width="374.758" height="321.879">
+   <properties>
+    <property name="decoracionId" value="banderas_ipn" />
+   </properties>
+  </object>
+  <object id="1824" gid="107" x="3298.44" y="3593.62" width="509" height="670">
+   <properties>
+    <property name="decoracionId" value="estacionamiento_ipn" />
+   </properties>
+  </object>
   <object id="1825" gid="120" x="2950.67" y="3658.33" width="374.758" height="321.879" />
-  <object id="1826" gid="107" x="4078.33" y="3742.39" width="509" height="670" />
-  <object id="1827" gid="120" x="3665.04" y="3629.13" width="374.758" height="321.879" />
+  <object id="1826" gid="107" x="4078.33" y="3742.39" width="509" height="670">
+   <properties>
+    <property name="decoracionId" value="estacionamiento_ipn" />
+   </properties>
+  </object>
+  <object id="1827" gid="120" x="3665.04" y="3629.13" width="374.758" height="321.879">
+   <properties>
+    <property name="decoracionId" value="estacionamiento_ipn" />
+   </properties>
+  </object>
   <object id="1835" gid="103" x="2435" y="2879.5" width="370" height="425" />
   <object id="1836" gid="103" x="3057" y="2873.5" width="370" height="425" />
   <object id="1837" gid="103" x="3625" y="2873.5" width="370" height="425" />
@@ -1658,12 +1742,92 @@
   <object id="1856" gid="2147483781" x="7197.93" y="2949.08" width="350" height="297" />
   <object id="1857" gid="2147483781" x="7219.38" y="1894" width="350" height="297" />
   <object id="1858" gid="2147483781" x="7116.35" y="827.33" width="350" height="297" />
-  <object id="1883" gid="103" x="10554.3" y="3313.31" width="845.758" height="852.273" />
+  <object id="1883" gid="103" x="10554.3" y="3313.31" width="845.758" height="852.273">
+   <properties>
+    <property name="decoracionId" value="jardin_guinda" />
+   </properties>
+  </object>
   <object id="1884" gid="103" x="10505.6" y="2329.48" width="845.758" height="852.273" />
   <object id="1886" gid="2147483781" x="10521.4" y="2754.35" width="350" height="297" />
   <object id="1887" gid="2147483781" x="10447.4" y="1722" width="350" height="297" />
-  <object id="1891" gid="132" x="10904.6" y="3415.88" width="644" height="1064" />
+  <object id="1891" gid="132" x="10904.6" y="3415.88" width="644" height="1064">
+   <properties>
+    <property name="decoracionId" value="jardin_guinda" />
+   </properties>
+  </object>
   <object id="1892" gid="132" x="7625" y="9543" width="752" height="1000" />
-  <object id="2059" gid="2147483754" x="9955.5" y="8172" width="1199" height="1410" />
+  <object id="2059" gid="2147483754" x="9955.5" y="8172" width="1199" height="1410">
+   <properties>
+    <property name="decoracionId" value="estatua_cardenas" />
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="27" name="Logica_Decoraciones">
+  <object id="2477" name="establo_burritos" type="decoracion_clickable" x="10349" y="3885" width="550" height="550" />
+  <object id="2478" name="banderas_ipn" type="decoracion_clickable" x="2637" y="5581" width="550" height="550" />
+  <object id="2479" name="jardin_guinda" type="decoracion_clickable" x="10251" y="2795" width="650" height="650" />
+  <object id="2480" name="gimnasio_aire_libre" type="decoracion_clickable" x="2425" y="8729" width="750" height="750" />
+  <object id="2481" name="estacionamiento_ipn" type="decoracion_clickable" x="3309" y="3373" width="550" height="550" />
+  <object id="2482" name="monumento_escudo_ipn" type="decoracion_clickable" x="11278" y="3374" width="900" height="900" />
+  <object id="2483" name="cancha_futbol" type="decoracion_clickable" x="3401" y="8777" width="750" height="750" />
+  <object id="2484" name="estatua_cardenas" type="decoracion_clickable" x="9022" y="6910" width="900" height="900" />
+ </objectgroup>
+ <objectgroup id="28" name="Puntos_Decoraciones">
+  <object id="2485" name="establo_burritos" x="10957.3" y="4493.3">
+   <properties>
+    <property name="renderH" type="float" value="647" />
+    <property name="renderW" type="float" value="1100" />
+   </properties>
+   <point />
+  </object>
+  <object id="2486" name="banderas_ipn" x="3245.3" y="6189.3">
+   <properties>
+    <property name="renderH" type="float" value="642" />
+    <property name="renderW" type="float" value="1100" />
+   </properties>
+   <point />
+  </object>
+  <object id="2487" name="jardin_guinda" x="10969.9" y="3513.9">
+   <properties>
+    <property name="renderH" type="float" value="766" />
+    <property name="renderW" type="float" value="1300" />
+   </properties>
+   <point />
+  </object>
+  <object id="2488" name="gimnasio_aire_libre" x="3254.5" y="9558.5">
+   <properties>
+    <property name="renderH" type="float" value="883" />
+    <property name="renderW" type="float" value="1500" />
+   </properties>
+   <point />
+  </object>
+  <object id="2489" name="estacionamiento_ipn" x="3917.3" y="3981.3">
+   <properties>
+    <property name="renderH" type="float" value="648" />
+    <property name="renderW" type="float" value="1100" />
+   </properties>
+   <point />
+  </object>
+  <object id="2490" name="monumento_escudo_ipn" x="12273.4" y="4369.4">
+   <properties>
+    <property name="renderH" type="float" value="1060" />
+    <property name="renderW" type="float" value="1800" />
+   </properties>
+   <point />
+  </object>
+  <object id="2491" name="cancha_futbol" x="4230.5" y="9606.5">
+   <properties>
+    <property name="renderH" type="float" value="861" />
+    <property name="renderW" type="float" value="1500" />
+   </properties>
+   <point />
+  </object>
+  <object id="2492" name="estatua_cardenas" x="10017.4" y="7905.4">
+   <properties>
+    <property name="renderH" type="float" value="993" />
+    <property name="renderW" type="float" value="1800" />
+   </properties>
+   <point />
+  </object>
  </objectgroup>
 </map>

@@ -68,6 +68,18 @@ class IsometricObjectLayerRenderer(private val map: TiledMap) {
     private var purchasedSprites: List<DrawEntry> = emptyList()
     private var combinedBuildings: List<DrawEntry>? = null
     private var interiorFocusId: String? = null
+    private var decoracionesInstaladas: Set<String> = emptySet()
+
+    /**
+     * Árboles y objetos de Tiled con la propiedad `decoracionId` dejan de dibujarse
+     * cuando esa decoración está instalada: la decoración ocupa su lugar.
+     * Solo vuelve a preparar las capas si el conjunto cambió.
+     */
+    fun setDecoracionesInstaladas(ids: Set<String>) {
+        if (ids == decoracionesInstaladas) return
+        decoracionesInstaladas = ids.toSet()
+        invalidate()
+    }
 
     /** Atenúa solo el edificio seleccionado, manteniendo el orden de Tiled. */
     fun setInteriorFocus(propiedadId: String?) { interiorFocusId = propiedadId }
@@ -138,6 +150,9 @@ class IsometricObjectLayerRenderer(private val map: TiledMap) {
             val objectIndex = index++
             if (!obj.isVisible) continue
             if (name == "Edificios" && isPurchasable(obj)) continue
+            // decoracionId puede listar varias (separadas por coma) cuando un objeto queda entre dos.
+            val tapadoPor = obj.properties.get("decoracionId") as? String
+            if (tapadoPor != null && tapadoPor.split(',').any { it.trim() in decoracionesInstaladas }) continue
             val region: TextureRegion
             val x: Float
             val y: Float
@@ -228,7 +243,8 @@ class IsometricObjectLayerRenderer(private val map: TiledMap) {
                 if (!layer.isVisible || layer is TiledMapTileLayer) continue
                 val name = layer.name ?: continue
                 if (name == "Puntos_origen" || name == "Puntos_Nombres" ||
-                    name == "Puntos_Render_Edificios") continue
+                    name == "Puntos_Render_Edificios" || name == "Puntos_Decoraciones" ||
+                    name == "Logica_Decoraciones") continue
                 for (e in getLayerEntries(name)) {
                     if (e.right < left || e.left > right || e.top < bottom || e.bottom > top) continue
                     val focus = e.propiedadId != null && e.propiedadId == interiorFocusId
