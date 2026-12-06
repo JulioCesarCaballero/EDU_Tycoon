@@ -92,7 +92,9 @@ class CicloDiaNoche(val ciclosPorDia: Int = 4) {
     fun encenderLuces(ciclosJugados: Int, progresoCiclo: Float, edificiosComprados: Int): Boolean {
         if (!esNoche(hora(ciclosJugados, progresoCiclo))) return false
         if (lucesEncendidas(ciclosJugados)) return false
-        if (!GameState.gastar(costoLuces(edificiosComprados))) return false
+        val costo = costoLuces(edificiosComprados)
+        if (!GameState.gastar(costo)) return false
+        CoinHistoryManager.registrar("Luces nocturnas", -costo, TipoMovimientoMoneda.SERVICIO, ciclo = ciclosJugados)
         diaLucesPagadas = dia(ciclosJugados)
         return true
     }

@@ -14,6 +14,10 @@ object GameState {
     const val DINERO_INICIAL_REAL: Long = 500_000L
     const val DINERO_INICIAL_TEST: Long = 100_000_000L
 
+    // Inyectado exclusivamente por AndroidLauncher: solo BuildConfig.DEBUG.
+    var presupuestoInicialPruebasAndroid: Long? = null
+    fun presupuestoNuevaPartida(): Long = presupuestoInicialPruebasAndroid ?: DINERO_INICIAL_REAL
+
     var dinero: Long = DINERO_INICIAL_REAL
     var alumnosTotales: Int = 0
 
@@ -32,6 +36,16 @@ object GameState {
         if (dinero < cantidad) return false
         dinero -= cantidad
         return true
+    }
+
+    /**
+     * Descuenta hasta agotar el saldo disponible sin permitir que caiga en negativo.
+     * Retorna la cantidad efectivamente descontada.
+     */
+    fun descontarHastaCero(cantidad: Long): Long {
+        val descontado = minOf(dinero, cantidad)
+        dinero = maxOf(0L, dinero - cantidad)
+        return descontado
     }
 
     fun acreditar(cantidad: Long) { dinero += cantidad }
@@ -58,8 +72,11 @@ object GameState {
         dinero         = presupuestoInicial
         alumnosTotales = 0
         reputacionBonus = 0
+        DecoracionRepository.resetProgress()
+        io.moviles.IPN_Tycoon.engine.CardenasDecoracionAdvisor.reset()
         io.moviles.IPN_Tycoon.engine.BuildingIncomeManager.reiniciar()
         io.moviles.IPN_Tycoon.engine.CoinHistoryManager.reiniciar(presupuestoInicial)
         io.moviles.IPN_Tycoon.engine.GestorCuadrillas.reiniciar()
+        ProgresoAdministrador.reset()
     }
 }

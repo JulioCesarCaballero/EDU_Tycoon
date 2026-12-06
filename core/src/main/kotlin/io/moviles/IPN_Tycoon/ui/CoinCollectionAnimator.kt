@@ -105,7 +105,7 @@ class CoinCollectionAnimator(
         stage.addActor(overlayGroup)
     }
 
-    /** Permite cambiar la textura de las monedas voladoras (ej. BuckMe en el tema Vice City). */
+    /** Permite cambiar la textura de las monedas voladoras (por ejemplo, con otro tema visual). */
     fun setCoinTexture(texture: Texture) {
         coinTexture = texture
     }

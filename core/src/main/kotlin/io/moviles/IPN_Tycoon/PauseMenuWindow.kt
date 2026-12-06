@@ -8,7 +8,8 @@ import ktx.scene2d.*
 
 class PauseMenuWindow(
     private val game: Main,
-    private val onGoToMainMenu: () -> Unit
+    private val onGoToMainMenu: () -> Unit,
+    private val onOpenDecoraciones: () -> Unit = {}
 ) : VisWindow("  MENÚ") {
 
     init {
@@ -42,6 +43,15 @@ class PauseMenuWindow(
             }
             row()
 
+            textButton("Decoraciones politécnicas") {
+                color = Color.GOLD
+                onChange {
+                    this@PauseMenuWindow.remove()
+                    onOpenDecoraciones()
+                }
+            }
+            row()
+
             val audioBtn = textButton(io.moviles.IPN_Tycoon.engine.AudioManager.obtenerTextoBoton()) {
                 color = io.moviles.IPN_Tycoon.engine.AudioManager.obtenerColorBoton()
             }
@@ -57,6 +67,11 @@ class PauseMenuWindow(
                 Configuracion.rivalActivo = !Configuracion.rivalActivo
                 rivalBtn.setText(rivalLabel())
                 rivalBtn.color = rivalColor()
+            }
+            row()
+
+            textButton("Inteligencia del rival") {
+                onChange { RivalIAWindow().show(stage) }
             }
             row()
 
@@ -108,6 +123,21 @@ class StatsWindow : VisWindow("Estadísticas") {
 
             label("Ingresos/ciclo:") { color = Color.YELLOW }.cell(padRight = 10f, padBottom = 8f)
             label("\$${fmt(st.ingresosCiclo)}").cell(padBottom = 8f)
+            row()
+
+            label("Conocimiento:") { color = Color.YELLOW }.cell(padRight = 10f, padBottom = 8f)
+            label("Nivel ${ProgresoAdministrador.nivelConocimiento} (${ProgresoAdministrador.experiencia} XP)").cell(padBottom = 8f)
+            row()
+            label("Energía / Salud:") { color = Color.GREEN }.cell(padRight = 10f, padBottom = 8f)
+            label("${ProgresoAdministrador.energia}/${ProgresoAdministrador.ENERGIA_MAX} · ${ProgresoAdministrador.salud}/${ProgresoAdministrador.SALUD_MAX}").cell(padBottom = 8f)
+            row()
+
+            label("Decoraciones:") { color = Color.GOLD }.cell(padRight = 10f, padBottom = 8f)
+            label("${st.decoraciones}/${DecoracionRepository.decoraciones.size} (+${st.bonoPopularidadPct}% pop.)").cell(padBottom = 8f)
+            row()
+
+            label("Bienestar:") { color = if (st.felicidadEstudiantil >= 65) Color.GREEN else Color.ORANGE }.cell(padRight = 10f, padBottom = 8f)
+            label("${st.felicidadEstudiantil}%").cell(padBottom = 8f)
             row()
 
             if (Configuracion.rivalActivo) {

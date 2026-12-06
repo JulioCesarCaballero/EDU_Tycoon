@@ -9,15 +9,32 @@ import com.kotcrab.vis.ui.widget.VisWindow
 import io.moviles.IPN_Tycoon.GameState
 import io.moviles.IPN_Tycoon.PropiedadRepository
 import io.moviles.IPN_Tycoon.engine.BuildingIncomeManager
+import io.moviles.IPN_Tycoon.engine.CampusPopularidadManager
 import io.moviles.IPN_Tycoon.engine.CoinHistoryManager
 import io.moviles.IPN_Tycoon.engine.HudMetricsHelper
 import io.moviles.IPN_Tycoon.engine.RangoReputacion
+import io.moviles.IPN_Tycoon.rival.MercadoAlumnos
 import ktx.scene2d.*
+import kotlin.math.roundToInt
 
 /**
- * Ventanas emergentes informativas asociadas a cada elemento clickeable
- * de la barra HUD superior izquierda: Dinero, Alumnos y Reputación.
+ * Ventanas emergentes informativas que se abren al tocar las tarjetas
+ * DINERO y ALUMNOS del HUD y la etiqueta de Reputación.
  */
+
+/** Colores de la escala de reputación: los usa la etiqueta del HUD y la ventana. */
+object ColoresReputacion {
+    // Tonos claros: se leen sobre el fondo semitransparente del HUD y el de las ventanas.
+    val BAJA: Color  = Color.valueOf("FF6B66")
+    val MEDIA: Color = Color.valueOf("FFD54F")
+    val ALTA: Color  = Color.valueOf("69D46E")
+
+    fun de(reputacion: Int): Color = when (HudMetricsHelper.clasificarReputacion(reputacion)) {
+        RangoReputacion.BAJA  -> BAJA
+        RangoReputacion.MEDIA -> MEDIA
+        RangoReputacion.ALTA  -> ALTA
+    }
+}
 
 class MoneyInfoWindow : VisWindow("  Monedas y Finanzas") {
 
@@ -44,8 +61,8 @@ class MoneyInfoWindow : VisWindow("  Monedas y Finanzas") {
             row()
 
             label(
-                "Total recolectado en sesión: +\$${HudMetricsHelper.formatMoney(CoinHistoryManager.totalRecolectado())}\n" +
-                "Total invertido / gastos: -\$${HudMetricsHelper.formatMoney(CoinHistoryManager.totalGastado())}\n" +
+                "Ingresos de la sesión: +\$${HudMetricsHelper.formatMoney(CoinHistoryManager.totalRecolectado())}\n" +
+                "Gastos de la sesión: -\$${HudMetricsHelper.formatMoney(CoinHistoryManager.totalGastado())}\n" +
                 "Producción sumada por ciclo: \$${HudMetricsHelper.formatMoney(ingresoPotencialCiclo)}"
             ) {
                 color = Color.LIGHT_GRAY
@@ -78,7 +95,7 @@ class MoneyInfoWindow : VisWindow("  Monedas y Finanzas") {
             label(
                 "• Cada alumno matriculado genera \$${BuildingIncomeManager.INGRESO_POR_ALUMNO} por ciclo de su plantel.\n" +
                 "• Mejora el nivel de tus edificios para multiplicar sus alumnos y ganancias.\n" +
-                "• Adquiere planteles avanzados: los edificios iniciales producen cada 40s–50s, mientras que escuelas superiores y Dirección General producen mucho más rápido (15s–25s)."
+                "• Cada plantel tiene su propio tiempo de producción, de 15 a 50 segundos. El de cada uno aparece en la ventana de Alumnos."
             ) {
                 color = Color.WHITE
                 setWrap(true)
@@ -102,7 +119,8 @@ class MoneyInfoWindow : VisWindow("  Monedas y Finanzas") {
                     val signo = if (mov.monto >= 0L) "+" else "-"
                     val montoTexto = "$signo\$${HudMetricsHelper.formatMoney(kotlin.math.abs(mov.monto))}"
                     val filaColor = if (mov.monto >= 0L) Color(0.45f, 0.95f, 0.55f, 1f) else Color.SALMON
-                    label("• [C${mov.ciclo}] ${mov.concepto}: $montoTexto") {
+                    // Mismo número de ciclo que el HUD ("Ciclo #N" = ciclosJugados + 1)
+                    label("• [Ciclo ${mov.ciclo + 1}] ${mov.concepto}: $montoTexto") {
                         color = filaColor
                         setWrap(true)
                     }.cell(padBottom = 3f)
@@ -111,7 +129,7 @@ class MoneyInfoWindow : VisWindow("  Monedas y Finanzas") {
             }
 
             // ── Mensaje final al hacer scroll hacia abajo ─────────────
-            label("──────────────────────────────────────") {
+            label("- - - - - - - - - - - - - - - - - - - -") {
                 color = Color.DARK_GRAY
             }.cell(padTop = 10f, padBottom = 6f)
             row()
@@ -150,7 +168,9 @@ class StudentsInfoWindow : VisWindow("  Matrícula y Alumnos") {
 
         val contentWidth = 370f
         val compradas = PropiedadRepository.propiedades.values.filter { it.comprada }
-        val totalAlumnos = compradas.sumOf { it.baseAlumnos * it.nivel }
+        // Mismo número que la tarjeta ALUMNOS: con el factor frente al rival y el bono de decoraciones.
+        val totalAlumnos = MercadoAlumnos.alumnosJugador()
+        val ajuste = MercadoAlumnos.factorJugador() * CampusPopularidadManager.multiplicadorPopularidad()
         val capacidadTotal = compradas.sumOf { it.capacidad }
         val ingresoTotalPorCiclo = compradas.sumOf { BuildingIncomeManager.calcularIngresoPorCiclo(it) }
 
@@ -175,7 +195,7 @@ class StudentsInfoWindow : VisWindow("  Matrícula y Alumnos") {
             row()
 
             label(
-                "• Cada institución o edificio adquirido aporta una matrícula base multiplicada por su nivel actual (baseAlumnos × nivel).\n" +
+                "• Cada edificio adquirido aporta una matrícula base multiplicada por su nivel. La competencia con el Instituto Rival y las decoraciones del campus la suben o la bajan.\n" +
                 "• Los alumnos son el motor de tu economía: cada estudiante genera \$${BuildingIncomeManager.INGRESO_POR_ALUMNO} en cada ciclo de recaudación de su plantel.\n" +
                 "• Comprar nuevas facultades y subir de nivel las existentes incrementa la población estudiantil y acelera tu crecimiento hacia un imperio educativo."
             ) {
@@ -197,11 +217,11 @@ class StudentsInfoWindow : VisWindow("  Matrícula y Alumnos") {
                 row()
             } else {
                 for (prop in compradas) {
-                    val alumnosProp = prop.baseAlumnos * prop.nivel
+                    val alumnosProp = (prop.baseAlumnos * prop.nivel * ajuste).roundToInt()
                     val ingreso = BuildingIncomeManager.calcularIngresoPorCiclo(prop)
                     label(
                         "• ${prop.nombre} (Nvl ${prop.nivel}/${prop.mejoraMax}): " +
-                        "$alumnosProp alumnos · \$${HudMetricsHelper.formatMoney(ingreso)} cada ${prop.tiempoCicloSegundos.toInt()}s"
+                        "$alumnosProp alumnos, \$${HudMetricsHelper.formatMoney(ingreso)} cada ${prop.tiempoCicloSegundos.toInt()} s"
                     ) {
                         color = Color.WHITE
                         setWrap(true)
@@ -240,11 +260,7 @@ class ReputationInfoWindow(
 
         val contentWidth = 370f
         val rango = HudMetricsHelper.clasificarReputacion(reputacionFinal)
-        val estadoColor = when (rango) {
-            RangoReputacion.BAJA  -> TopHudBar.COLOR_REP_BAJA
-            RangoReputacion.MEDIA -> TopHudBar.COLOR_REP_MEDIA
-            RangoReputacion.ALTA  -> TopHudBar.COLOR_REP_ALTA
-        }
+        val estadoColor = ColoresReputacion.de(reputacionFinal)
         val bonus = GameState.reputacionBonus
         val bonusTxt = if (bonus >= 0) "+$bonus%" else "$bonus%"
 
@@ -271,16 +287,16 @@ class ReputationInfoWindow(
             }.cell(padBottom = 3f)
             row()
 
-            label("• 0% – 30%: Reputación Baja (Rojo)") {
-                color = TopHudBar.COLOR_REP_BAJA
+            label("• 0% a 30%: Reputación Baja (Rojo)") {
+                color = ColoresReputacion.BAJA
             }.cell(padBottom = 2f)
             row()
-            label("• 31% – 60%: Reputación Media (Amarillo)") {
-                color = TopHudBar.COLOR_REP_MEDIA
+            label("• 31% a 60%: Reputación Media (Amarillo)") {
+                color = ColoresReputacion.MEDIA
             }.cell(padBottom = 2f)
             row()
-            label("• 61% – 100%: Reputación Alta / Buena (Verde)") {
-                color = TopHudBar.COLOR_REP_ALTA
+            label("• 61% a 100%: Reputación Alta / Buena (Verde)") {
+                color = ColoresReputacion.ALTA
             }.cell(padBottom = 10f)
             row()
 
