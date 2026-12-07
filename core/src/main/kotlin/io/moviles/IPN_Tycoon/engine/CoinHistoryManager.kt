@@ -11,7 +11,16 @@ enum class TipoMovimientoMoneda {
     COMPRA,
     MEJORA,
     EVENTO,
-    DECISION
+    DECISION,
+    /** Pago de una obra (compra o mejora) a las cuadrillas, o terminarla al instante. */
+    OBRA,
+    DECORACION,
+    /** Luces nocturnas, comida del administrador y contratación de cuadrillas. */
+    SERVICIO,
+    /** Recompensa de un reto superado. */
+    RECOMPENSA,
+    /** Dinero devuelto al cancelar una obra: resta de lo gastado, no es un ingreso. */
+    REEMBOLSO
 }
 
 /**
@@ -37,17 +46,18 @@ object CoinHistoryManager {
     private var acumuladoRecolectado: Long = 0L
     private var acumuladoGastado: Long = 0L
 
-    fun reiniciar(saldoInicial: Long = GameState.dinero) {
+    /** [concepto]: "Presupuesto inicial" en una partida nueva, "Saldo al cargar la partida" al cargar. */
+    fun reiniciar(saldoInicial: Long = GameState.dinero, concepto: String = "Presupuesto inicial") {
         movimientos.clear()
         acumuladoRecolectado = 0L
         acumuladoGastado = 0L
         if (saldoInicial > 0L) {
             movimientos.addFirst(
                 MovimientoMoneda(
-                    concepto = "Presupuesto inicial",
+                    concepto = concepto,
                     monto = saldoInicial,
                     tipo = TipoMovimientoMoneda.INICIO,
-                    ciclo = 0,
+                    ciclo = GameState.ciclosJugados,
                     saldoResultante = saldoInicial
                 )
             )
@@ -63,7 +73,9 @@ object CoinHistoryManager {
     ) {
         if (monto == 0L) return
 
-        if (monto > 0L && tipo != TipoMovimientoMoneda.INICIO) {
+        if (tipo == TipoMovimientoMoneda.REEMBOLSO) {
+            acumuladoGastado = (acumuladoGastado - monto).coerceAtLeast(0L)
+        } else if (monto > 0L && tipo != TipoMovimientoMoneda.INICIO) {
             acumuladoRecolectado += monto
         } else if (monto < 0L) {
             acumuladoGastado += -monto

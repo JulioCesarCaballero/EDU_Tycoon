@@ -10,6 +10,8 @@ import com.badlogic.gdx.scenes.scene2d.ui.TextButton.TextButtonStyle
 import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable
 import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.Scaling
+import io.moviles.IPN_Tycoon.theme.AtardecerThemeUi
+import io.moviles.IPN_Tycoon.theme.ThemeManager
 import ktx.actors.onChange
 import ktx.app.clearScreen
 import ktx.assets.toInternalFile
@@ -62,17 +64,16 @@ class SeleccionPartida(game: Main) : BaseScreen(game) {
         super.show()
         stage.clear()
         io.moviles.IPN_Tycoon.engine.AudioManager.iniciarMusicaAmbiental()
-        pixelFont?.dispose()
-        pixelFont = generatePixelFont(24)
+        if (pixelFont == null) pixelFont = generatePixelFont(24)
 
-        val isVice = io.moviles.IPN_Tycoon.theme.ThemeManager.isViceCity
-        val baseBtnTex = if (isVice) io.moviles.IPN_Tycoon.theme.ViceThemeUi.getViceButtonTexture() else buttonTexture
-        val drawable = NinePatchDrawable(NinePatch(baseBtnTex, 4, 4, 4, 4))
+        val tematico = ThemeManager.isAtardecerGuinda
+        val paleta = ThemeManager.palette
+        val drawable = NinePatchDrawable(NinePatch(buttonTexture, 4, 4, 4, 4))
         val customButtonStyle = TextButtonStyle().apply {
             font = pixelFont
-            up   = drawable
-            over = drawable.tint(Color.valueOf(if (isVice) "FF9B55" else "d1e8b2"))
-            down = drawable.tint(Color.valueOf(if (isVice) "7B208F" else "a0a0a0"))
+            up   = if (tematico) drawable.tint(Color.valueOf(paleta.buttonFill)) else drawable
+            over = drawable.tint(Color.valueOf(if (tematico) paleta.buttonHighlight else "d1e8b2"))
+            down = drawable.tint(Color.valueOf(if (tematico) paleta.buttonShadow else "a0a0a0"))
         }
 
         stage.actors {
@@ -82,14 +83,7 @@ class SeleccionPartida(game: Main) : BaseScreen(game) {
                 image(backgroundTexture) {
                     setScaling(Scaling.fill)
                     setAlign(Align.center)
-                }
-
-                if (isVice) {
-                    image(io.moviles.IPN_Tycoon.theme.ViceThemeUi.getViceGradientTexture()) {
-                        setScaling(Scaling.fill)
-                        setAlign(Align.center)
-                        color.a = 0.52f
-                    }
+                    if (tematico) color = Color.WHITE.cpy().lerp(Color.valueOf(paleta.coralPink), 0.45f)
                 }
 
                 table {
@@ -100,12 +94,13 @@ class SeleccionPartida(game: Main) : BaseScreen(game) {
                         textButton("NUEVA PARTIDA") {
                             style = customButtonStyle
                             onChange {
-                                GameState.reset(GameState.DINERO_INICIAL_REAL)
-                                io.moviles.IPN_Tycoon.rival.RivalState.reset()
-                                PropiedadRepository.resetProgress()
-                                val screen = game.getScreen<GameScreen>()
-                                screen.modoCarga = false
-                                game.setScreen<GameScreen>()
+                                // Primero se elige la dificultad del rival (o sin rival).
+                                DificultadRivalWindow { opcion ->
+                                    NuevaPartida.iniciar(opcion)
+                                    val screen = game.getScreen<GameScreen>()
+                                    screen.modoCarga = false
+                                    game.setScreen<GameScreen>()
+                                }.also(AtardecerThemeUi::estilizarVentana).show(this@SeleccionPartida.stage)
                             }
                         }.cell(width = 450f, height = 90f, padBottom = 25f)
 

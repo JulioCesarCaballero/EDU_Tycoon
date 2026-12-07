@@ -1,59 +1,62 @@
 package io.moviles.IPN_Tycoon.theme
 
 import io.moviles.IPN_Tycoon.GameState
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 class ThemeManagerTest {
-
     @Before
-    fun setUp() {
+    @After
+    fun restablecerTema() {
         ThemeManager.restablecerDefault()
     }
 
     @Test
-    fun `detecta Jason Duval sin importar mayusculas minusculas acentos ni espacios extra`() {
-        assertTrue(ThemeManager.esNombreEasterEgg("Jason Duval"))
-        assertTrue(ThemeManager.esNombreEasterEgg("jason duval"))
-        assertTrue(ThemeManager.esNombreEasterEgg("JASON DUVAL"))
-        assertTrue(ThemeManager.esNombreEasterEgg("  Jásón   Duvál  "))
+    fun `detecta Ambar del Campus con o sin acentos y sin distinguir mayusculas`() {
+        assertTrue(ThemeManager.esNombreEasterEgg("Ámbar del Campus"))
+        assertTrue(ThemeManager.esNombreEasterEgg("AMBAR DEL CAMPUS"))
+        assertTrue(ThemeManager.esNombreEasterEgg("a\u0301mbar del campus"))
     }
 
     @Test
-    fun `detecta Lucia Caminos sin importar mayusculas minusculas acentos ni espacios extra`() {
-        assertTrue(ThemeManager.esNombreEasterEgg("Lucia Caminos"))
-        assertTrue(ThemeManager.esNombreEasterEgg("Lucía Caminos"))
-        assertTrue(ThemeManager.esNombreEasterEgg("LUCÍA CAMINOS"))
-        assertTrue(ThemeManager.esNombreEasterEgg("  lucia   caminos "))
+    fun `detecta Bruno del Taller con espacios redundantes y separadores Unicode`() {
+        assertTrue(ThemeManager.esNombreEasterEgg("Bruno del Taller"))
+        assertTrue(ThemeManager.esNombreEasterEgg("  BRUNO\tdel\u00A0Taller\u2003"))
     }
 
     @Test
-    fun `no activa el tema con otros nombres ni cadenas vacias`() {
+    fun `el nombre debe coincidir completo`() {
         assertFalse(ThemeManager.esNombreEasterEgg(""))
         assertFalse(ThemeManager.esNombreEasterEgg("   "))
-        assertFalse(ThemeManager.esNombreEasterEgg("Jason"))
-        assertFalse(ThemeManager.esNombreEasterEgg("Lucia"))
-        assertFalse(ThemeManager.esNombreEasterEgg("Manuel Aragon"))
-        assertFalse(ThemeManager.esNombreEasterEgg("Tommy Vercetti"))
+        assertFalse(ThemeManager.esNombreEasterEgg("Ámbar"))
+        assertFalse(ThemeManager.esNombreEasterEgg("Bruno del Taller II"))
+        assertFalse(ThemeManager.esNombreEasterEgg("Camila Hernández"))
     }
 
     @Test
-    fun `aplicarSegunNombreJugador activa Vice City y GameState reset restaura default`() {
-        assertEquals(AppTheme.DEFAULT_IPN, ThemeManager.temaActual)
-        assertFalse(ThemeManager.isViceCity)
+    fun `la paleta cambia con el nombre de la partida`() {
+        assertSame(ThemeManager.DEFAULT_PALETTE, ThemeManager.palette)
+        assertEquals(AppTheme.ATARDECER_GUINDA, ThemeManager.aplicarSegunNombreJugador("Ámbar del Campus"))
+        assertTrue(ThemeManager.isAtardecerGuinda)
+        assertSame(ThemeManager.ATARDECER_GUINDA_PALETTE, ThemeManager.palette)
 
-        ThemeManager.aplicarSegunNombreJugador("Lucía Caminos")
-        assertEquals(AppTheme.VICE_CITY, ThemeManager.temaActual)
-        assertTrue(ThemeManager.isViceCity)
-        assertEquals("C9349B", ThemeManager.palette.magenta)
-        assertEquals("0D0221", ThemeManager.palette.oceanBlack)
-        assertEquals("00D2FF", ThemeManager.palette.viceBlue)
+        assertEquals(AppTheme.DEFAULT_IPN, ThemeManager.aplicarSegunNombreJugador("Camila Hernández"))
+        assertFalse(ThemeManager.isAtardecerGuinda)
+        assertSame(ThemeManager.DEFAULT_PALETTE, ThemeManager.palette)
+    }
+
+    @Test
+    fun `reiniciar la partida restaura el tema IPN`() {
+        ThemeManager.aplicarSegunNombreJugador("Bruno del Taller")
 
         GameState.reset()
+
         assertEquals(AppTheme.DEFAULT_IPN, ThemeManager.temaActual)
-        assertFalse(ThemeManager.isViceCity)
+        assertFalse(ThemeManager.isAtardecerGuinda)
     }
 }

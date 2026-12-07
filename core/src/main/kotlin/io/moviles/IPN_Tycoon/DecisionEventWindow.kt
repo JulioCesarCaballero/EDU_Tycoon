@@ -5,6 +5,7 @@ import com.badlogic.gdx.scenes.scene2d.Stage
 import com.kotcrab.vis.ui.widget.VisWindow
 import io.moviles.IPN_Tycoon.engine.DecisionEvent
 import io.moviles.IPN_Tycoon.engine.OpcionDecision
+import io.moviles.IPN_Tycoon.theme.AtardecerThemeUi
 import ktx.actors.onChange
 import ktx.scene2d.*
 
@@ -50,7 +51,7 @@ class DecisionEventWindow(
             }
         }).pad(18f)
 
-        io.moviles.IPN_Tycoon.theme.ViceThemeUi.estilizarVentana(this)
+        AtardecerThemeUi.estilizarVentana(this)
         pack()
         centerWindow()
     }
