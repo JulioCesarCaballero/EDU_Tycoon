@@ -3,6 +3,7 @@ package io.moviles.IPN_Tycoon
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.kotcrab.vis.ui.widget.VisWindow
+import io.moviles.IPN_Tycoon.theme.AtardecerThemeUi
 import ktx.actors.onChange
 import ktx.scene2d.*
 import java.text.SimpleDateFormat
@@ -59,6 +60,7 @@ class SaveSelectionWindow(
 
         }).pad(10f)
 
+        AtardecerThemeUi.estilizarVentana(this)
         pack()
         centerWindow()
     }

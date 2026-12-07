@@ -66,6 +66,8 @@ import io.moviles.IPN_Tycoon.rival.MercadoAlumnos
 import io.moviles.IPN_Tycoon.rival.RivalAccion
 import io.moviles.IPN_Tycoon.rival.RivalAgent
 import io.moviles.IPN_Tycoon.rival.RivalState
+import io.moviles.IPN_Tycoon.theme.AtardecerThemeUi
+import io.moviles.IPN_Tycoon.theme.ThemeManager
 import io.moviles.IPN_Tycoon.ui.CoinCollectionAnimator
 import io.moviles.IPN_Tycoon.ui.ColoresReputacion
 import io.moviles.IPN_Tycoon.ui.MoneyInfoWindow
@@ -571,6 +573,8 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
 
     // ── Burbujas interactivas de ingresos (Tycoon) ────────────────────
     private var bubbleAnimTimer = 0f
+    private var tonoMoneda = Color.WHITE
+    private var tonoIngreso = Color.GREEN
     private var bubbleTextureCargada: Texture? = null
     private val bubbleTexture: Texture
         get() = bubbleTextureCargada ?: cargarTexturaBurbuja().also { bubbleTextureCargada = it }
@@ -742,6 +746,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
     override fun show() {
         super.show()
         cerrarInterior()
+        ThemeManager.aplicarSegunNombreJugador(GameState.nombreJugador)
         // Sólo Android DEBUG: omitir introducción/tutorial y abrir el mapa.
         if (game.modoPruebasAndroid) {
             modoCarga = true
@@ -767,6 +772,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             }
             backgroundImage?.setFillParent(true)
         }
+        aplicarTemaAlFondoDeIntroduccion()
 
         stage.clear()
 
@@ -796,6 +802,9 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
                 actor.alTerminarNombre = { nombre ->
                     GameState.nombreJugador = nombre
                     actor.variables["nombre"] = nombre
+                    ThemeManager.aplicarSegunNombreJugador(nombre)
+                    actor.aplicarTemaActual()
+                    aplicarTemaAlFondoDeIntroduccion()
                 }
                 actor.alTerminarEscuela = { escuela ->
                     GameState.nombreEscuela = escuela
@@ -838,6 +847,11 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         }
 
         Gdx.input.setCatchKey(Input.Keys.BACK, true)
+    }
+
+    private fun aplicarTemaAlFondoDeIntroduccion() {
+        val tono = if (ThemeManager.isAtardecerGuinda) AtardecerThemeUi.colorOf(ThemeManager.palette.coralPink) else Color.WHITE
+        backgroundImage?.color?.set(tono)
     }
 
     private fun reAgregarListenerBack() {
@@ -1547,6 +1561,7 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         if (decisionWindow != null || interiorAbierto != null || avisoMuerteVisible) return
         cerrarVentanasAbiertas()
         val ventana = crear()
+        AtardecerThemeUi.estilizarVentana(ventana)
         activeHudWindow = ventana
         stage.addActor(ventana)
         ventana.centerWindow()
@@ -1580,9 +1595,19 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
     private fun setupHUD() {
         val skin          = Scene2DSkin.defaultSkin
         val font          = skin.getFont("default-font")
-        val goldStyle     = Label.LabelStyle(font, Color.GOLD)
-        val cyanStyle     = Label.LabelStyle(font, Color.CYAN)
-        val whiteDrawable = skin.newDrawable("white", Color(0f, 0f, 0f, 0.45f))
+        val tema = ThemeManager.palette.takeIf { ThemeManager.isAtardecerGuinda }
+        val dorado = tema?.let { AtardecerThemeUi.colorOf(it.warmYellow) } ?: Color.GOLD
+        val celeste = tema?.let { AtardecerThemeUi.colorOf(it.accentBlue) } ?: Color.CYAN
+        val fondo = tema?.let { AtardecerThemeUi.colorOf(it.oceanBlack, 0.78f) } ?: Color(0f, 0f, 0f, 0.45f)
+        val goldStyle = Label.LabelStyle(font, dorado)
+        val cyanStyle = Label.LabelStyle(font, celeste)
+        val whiteDrawable = skin.newDrawable("white", fondo)
+
+        tonoMoneda = tema?.let { AtardecerThemeUi.colorOf(it.coralPink) } ?: Color.WHITE
+        tonoIngreso = if (tema != null) dorado else Color.GREEN
+        coinAnimator.coinTintColor = tonoMoneda
+        coinAnimator.popTintColor = if (tema != null) tonoMoneda else Color(1f, 0.9f, 0.25f, 1f)
+        coinAnimator.captionColor = if (tema != null) dorado else Color(1f, 0.88f, 0.18f, 1f)
 
         moneyLabel   = Label(formatMoney(GameState.dinero), goldStyle).apply { setFontScale(1.1f) }
         alumnosLabel = Label(formatAlumnos(GameState.alumnosTotales), cyanStyle).apply { setFontScale(1.1f) }
@@ -1592,7 +1617,9 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
 
         eventTituloLabel = Label("", Label.LabelStyle(font, Color.WHITE))
         eventEfectoLabel = Label("", Label.LabelStyle(font, Color.WHITE))
-        val eventBg = skin.newDrawable("white", Color(0.1f, 0.05f, 0.2f, 0.85f))
+        val eventBg = skin.newDrawable(
+            "white", tema?.let { AtardecerThemeUi.colorOf(it.oceanBlack, 0.90f) } ?: Color(0.1f, 0.05f, 0.2f, 0.85f)
+        )
         eventTable = Table().apply {
             background = eventBg
             pad(10f, 18f, 10f, 18f)
@@ -1622,7 +1649,13 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
         healthLabel = Label("100/100", goldStyle)
         val hud5 = HUDTematico.crear(
             moneyLabel!!, alumnosLabel!!, knowledgeLabel!!, energyLabel!!, healthLabel!!,
-            alDinero  = { abrirVentanaHUD { MoneyInfoWindow() } },
+            alDinero = {
+                abrirVentanaHUD {
+                    MoneyInfoWindow().apply {
+                        if (tema != null) titleLabel.setText("Fichas Guinda")
+                    }
+                }
+            },
             alAlumnos = { abrirVentanaHUD { StudentsInfoWindow() } }
         ) {
             cerrarVentanasAbiertas()
@@ -2060,12 +2093,13 @@ class GameScreen(game: Main) : BaseScreen(game, ExtendViewport(800f, 480f)) {
             val drawBX = pos.x - baseSize / 2f
             val drawBY = pos.y + bobOffset - baseSize / 2f
 
-            batch.color = Color.WHITE
+            batch.color = tonoMoneda
             batch.draw(bubbleTexture, drawBX, drawBY, baseSize, baseSize)
+            batch.color = Color.WHITE
 
             // Etiqueta flotante con el importe listo para recaudar
             val monto = BuildingIncomeManager.obtenerGananciasListas(entry.propiedad.id)
-            worldFont.color = Color.GREEN
+            worldFont.color = tonoIngreso
             glyph.setText(worldFont, "+$${formatMoney(monto)}")
             worldFont.draw(batch, glyph, pos.x - glyph.width / 2f, drawBY - 12f)
         }

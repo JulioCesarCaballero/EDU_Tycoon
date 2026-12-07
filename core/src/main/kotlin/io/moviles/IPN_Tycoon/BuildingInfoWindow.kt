@@ -16,6 +16,7 @@ import io.moviles.IPN_Tycoon.engine.ResultadoCompra
 import io.moviles.IPN_Tycoon.engine.ResultadoEncargo
 import io.moviles.IPN_Tycoon.engine.TiemposDeObra
 import io.moviles.IPN_Tycoon.rival.RivalState
+import io.moviles.IPN_Tycoon.theme.AtardecerThemeUi
 
 /**
  * Gestión de un edificio: datos, ingresos de su burbuja, compra o mejora con la
@@ -157,6 +158,7 @@ class BuildingInfoWindow(
         val desplazar = ScrollPane(contenido)
         desplazar.setFadeScrollBars(false)
         add(desplazar).width(ANCHO + 45f).height(386f)
+        AtardecerThemeUi.estilizarVentana(this)
         pack()
         centerWindow()
     }

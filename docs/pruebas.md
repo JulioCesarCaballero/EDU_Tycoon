@@ -305,3 +305,22 @@ Esta matriz cubre el flujo principal, estados límite, ciclo de vida y accesibil
 | **MON-06** | Bloqueos | Tocar DINERO con una decisión abierta; abrir el MENÚ con una ventana del HUD abierta. | Con la decisión no se abre nada; el menú cierra la ventana del HUD. | Como se esperaba. Tocar el mapa también la cierra. | **PASS** |
 | **MON-07** | Cargar partida | Cargar el slot 2 y abrir la ventana de Dinero. | El historial empieza con «Saldo al cargar la partida» y el ciclo actual. | «[Ciclo 31] Saldo al cargar la partida: +$46.93M». | **PASS** |
 | **MON-08** | Gastos de cuadrillas, comida y retos | Encargar y cancelar una obra, comer, superar un reto. | Se anotan la compra, el reembolso (resta de los gastos, no cuenta como ingreso), la comida y la recompensa. | Cubierto por `CoinHistoryGastosTest`; en el emulador no se encargó obra en esta sesión. | **PARCIAL** |
+
+# Matriz de pruebas — Atardecer Guinda (#16)
+
+## Entorno
+
+- AVD Small Phone API 35, 1280×720, emulador 5556. Para probar la introducción se desactivó temporalmente su omisión en una APK de depuración. Se restauró el launcher y se usó la APK debug normal para recargar y probar el campus.
+- `./gradlew :core:test :android:compileDebugKotlin :android:assembleDebug` compiló correctamente. Pasaron 255 pruebas, incluidas las cinco de `ThemeManagerTest`, y se omitió una prueba preexistente.
+- El tema se vuelve a calcular a partir del nombre guardado en Room 9. El HUD, la burbuja y las fichas en vuelo reutilizan los iconos del campus con tintes de la paleta.
+
+## Pruebas manuales
+
+| ID | Escenario | Pasos | Resultado esperado | Resultado real | Estado |
+|---|---|---|---|---|:---:|
+| **TEM-01** | Activación por nombre | Crear una partida en un slot vacío e introducir un alias con mayúsculas y espacios repetidos. | Cambian el diálogo y el fondo de la introducción. | El primer alias activó el tema con dos espacios entre palabras. El segundo también lo activó. | **PASS** |
+| **TEM-02** | Corregir el nombre | Tras confirmar un alias, pulsar Atrás y escribir un nombre ordinario. | El diálogo vuelve a la paleta IPN y usa el nombre corregido. | El saludo mostró el nuevo nombre y el diálogo volvió al fondo blanco. | **PASS** |
+| **TEM-03** | HUD y ventanas | Terminar el tutorial con el tema activo. Abrir FICHAS, luego MENÚ. | Se aplican los colores del tema y la tarjeta sigue abriendo el historial de saldo. | Se vio el HUD guinda, la ventana Fichas Guinda y el menú de pausa. | **PASS** |
+| **TEM-04** | Guardar y recargar | Guardar el slot, reiniciar el proceso con la APK debug normal y cargar el slot. | El tema se aplica antes de mostrar el campus cargado. | El slot conservó el jugador y el saldo de $50,000,000 y abrió con el HUD temático. | **PASS** |
+| **TEM-05** | Compra y recolección | Comprar Biblioteca Central con una cuadrilla, terminar la obra y cobrar su burbuja. | Las fichas vuelan al HUD y se acredita el monto exacto. | Se vieron las fichas voladoras. Biblioteca abonó $35,000, y la ventana mostró un saldo final de $47,800,000. | **PASS** |
+| **TEM-06** | Partida posterior | Volver al menú desde la partida temática e iniciar otra partida. | El HUD recupera la paleta IPN y la tarjeta DINERO. | El campus nuevo mostró las tarjetas azules y el título DINERO. | **PASS** |

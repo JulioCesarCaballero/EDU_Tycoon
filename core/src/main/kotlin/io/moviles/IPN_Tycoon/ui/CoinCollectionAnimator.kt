@@ -96,6 +96,7 @@ class CoinCollectionAnimator(
     private val tempLayout = GlyphLayout()
     private val tempColor = Color()
 
+    var coinTintColor: Color = Color.WHITE
     var popTintColor: Color = Color(1f, 0.9f, 0.25f, 1f)
     var captionColor: Color = Color(1f, 0.88f, 0.18f, 1f)
 
@@ -267,6 +268,7 @@ class CoinCollectionAnimator(
             val midY = kotlin.math.max(sy, target.y) + MathUtils.random(35f, 110f)
 
             val img = Image(drawable).apply {
+                color.set(coinTintColor)
                 setSize(22f, 22f)
                 setOrigin(Align.center)
                 setPosition(sx - 11f, sy - 11f)

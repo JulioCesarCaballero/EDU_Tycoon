@@ -1,11 +1,14 @@
 package io.moviles.IPN_Tycoon
 
+import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.ProgressBar
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener
+import io.moviles.IPN_Tycoon.theme.AtardecerThemeUi
+import io.moviles.IPN_Tycoon.theme.ThemeManager
 
 /** HOTFIX_PASO5_V3_HUD: barra fina dentro de cada tarjeta, sin solapamientos. */
 object HUDTematico {
@@ -32,20 +35,32 @@ object HUDTematico {
             ProgresoAdministrador.xpNivel.toFloat(), "xp"
         )
 
+        val tema = ThemeManager.palette.takeIf { ThemeManager.isAtardecerGuinda }
+        val panel = UIEstiloPaso5.panel.let { normal ->
+            tema?.let { AtardecerThemeUi.fondo(AtardecerThemeUi.colorOf(it.deepViolet), normal) } ?: normal
+        }
+        val tonoTitulo = tema?.let { AtardecerThemeUi.colorOf(it.warmYellow) } ?: UIEstiloPaso5.celeste
+
         fun tarjeta(
             titulo: String, icono: String, valor: Label,
             barra: ProgressBar?, ancho: Float,
             alTocar: (() -> Unit)? = null
         ): Table {
             val tarjeta = Table().apply {
-                background = UIEstiloPaso5.panel
+                background = panel
                 pad(4f)
             }
             UIEstiloPaso5.icono("ui/hud/$icono.png")?.let {
+                if (tema != null) {
+                    when (icono) {
+                        "monedas" -> it.color.set(AtardecerThemeUi.colorOf(tema.coralPink))
+                        "alumnos" -> it.color.set(AtardecerThemeUi.colorOf(tema.warmYellow))
+                    }
+                }
                 tarjeta.add(it).size(27f).padRight(4f).center()
             }
             val contenido = Table()
-            val rotulo = UIEstiloPaso5.etiqueta(titulo, UIEstiloPaso5.celeste).apply {
+            val rotulo = UIEstiloPaso5.etiqueta(titulo, tonoTitulo).apply {
                 setFontScale(0.70f)
             }
             valor.setFontScale(0.78f)
@@ -72,14 +87,21 @@ object HUDTematico {
         fila.add(tarjeta("SALUD", "salud", saludTexto, saludBar, 126f))
             .width(126f).height(50f).padRight(4f)
         // isTransform solo en DINERO: necesita escalar para el rebote de las monedas.
-        val dineroTarjeta = tarjeta("DINERO", "monedas", dinero, null, 119f, alDinero).apply { isTransform = true }
+        val dineroTarjeta = tarjeta(if (tema == null) "DINERO" else "FICHAS", "monedas", dinero, null, 119f, alDinero).apply { isTransform = true }
         fila.add(dineroTarjeta)
             .width(119f).height(50f).padRight(4f)
         fila.add(tarjeta("ALUMNOS", "alumnos", alumnos, null, 122f, alAlumnos))
             .width(122f).height(50f).padRight(4f)
         fila.add(tarjeta("CONOCIMIENTO", "conocimiento", conocimiento, xpBar, 172f))
             .width(172f).height(50f).padRight(4f)
-        val menu = UIEstiloPaso5.boton("MENÚ").apply { label.setFontScale(0.82f) }
+        val menu = UIEstiloPaso5.boton("MENÚ").apply {
+            label.setFontScale(0.82f)
+            if (tema != null) {
+                style.up = AtardecerThemeUi.fondo(AtardecerThemeUi.colorOf(tema.buttonFill), style.up)
+                style.down = AtardecerThemeUi.fondo(AtardecerThemeUi.colorOf(tema.buttonBorder), style.down)
+                setStyle(style)
+            }
+        }
         menu.addListener(object : ClickListener() {
             override fun clicked(event: InputEvent?, x: Float, y: Float) = alMenu()
         })

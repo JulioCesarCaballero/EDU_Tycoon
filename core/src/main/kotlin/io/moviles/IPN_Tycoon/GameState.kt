@@ -1,5 +1,7 @@
 package io.moviles.IPN_Tycoon
 
+import io.moviles.IPN_Tycoon.theme.ThemeManager
+
 object GameState {
 
     // ── Identidad de sesión ───────────────────────────────────────────
@@ -68,6 +70,7 @@ object GameState {
         slotActual     = 0
         nombreJugador  = ""
         nombreEscuela  = ""
+        ThemeManager.restablecerDefault()
         ciclosJugados  = 0
         dinero         = presupuestoInicial
         alumnosTotales = 0

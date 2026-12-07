@@ -12,6 +12,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.Align
+import io.moviles.IPN_Tycoon.theme.ThemeManager
 import ktx.scene2d.Scene2DSkin
 
 class DialogoActor(
@@ -35,7 +36,6 @@ class DialogoActor(
 
     private var listaDialogos = listOf<Dialogo>()
     private var indiceActual = 0
-    private var contadorInputs = 0
     private var textoCompleto = ""
     private var caracteresVisibles = 0
     private var tiempoAcumulado = 0f
@@ -186,10 +186,23 @@ class DialogoActor(
     fun mostrarConversacion(dialogos: List<Dialogo>) {
         this.listaDialogos = dialogos
         this.indiceActual = 0
-        this.contadorInputs = 0
         this.isVisible = true
+        aplicarTemaActual()
         actualizarPosicionesLayout()
         actualizarContenido()
+    }
+
+    fun aplicarTemaActual() {
+        val paleta = ThemeManager.palette
+        val tematico = ThemeManager.isAtardecerGuinda
+        val texto = Color.valueOf(paleta.dialogText)
+        val acento = if (tematico) Color.valueOf(paleta.warmYellow) else Color.WHITE
+        fondoBordeGuinda.color = Color.valueOf(paleta.dialogBorder)
+        fondoBlancoInterno.color = Color.valueOf(paleta.dialogBg)
+        fondoInput.color = Color.valueOf(if (tematico) paleta.dialogBorder else "F5F5F5")
+        labelNombre.style = Label.LabelStyle(font, if (tematico) acento else texto)
+        labelTexto.style = Label.LabelStyle(font, texto)
+        labelPromptInput.style = Label.LabelStyle(font, acento)
     }
 
     private fun actualizarContenido() {
@@ -266,12 +279,11 @@ class DialogoActor(
             val actual = listaDialogos.getOrNull(indiceActual)
             if (actual?.tipo == TipoDialogo.INPUT) {
                 if (inputNombre.text.isNotBlank()) {
-                    if (contadorInputs == 0) {
+                    if (indiceActual == listaDialogos.indexOfFirst { it.tipo == TipoDialogo.INPUT }) {
                         alTerminarNombre?.invoke(inputNombre.text)
                     } else {
                         alTerminarEscuela?.invoke(inputNombre.text)
                     }
-                    contadorInputs++
                     ocultarInput()
                     stage?.keyboardFocus = null
                 } else {

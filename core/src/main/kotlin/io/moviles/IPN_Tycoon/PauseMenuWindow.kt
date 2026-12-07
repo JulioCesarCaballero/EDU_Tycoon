@@ -3,6 +3,7 @@ package io.moviles.IPN_Tycoon
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.kotcrab.vis.ui.widget.VisWindow
+import io.moviles.IPN_Tycoon.theme.AtardecerThemeUi
 import ktx.actors.onChange
 import ktx.scene2d.*
 
@@ -83,6 +84,7 @@ class PauseMenuWindow(
             }
         }).pad(20f).minWidth(280f)
 
+        AtardecerThemeUi.estilizarVentana(this)
         pack()
         centerWindow()
     }
@@ -160,6 +162,7 @@ class StatsWindow : VisWindow("Estadísticas") {
 
         }).pad(20f).minWidth(260f)
 
+        AtardecerThemeUi.estilizarVentana(this)
         pack()
         centerWindow()
     }
