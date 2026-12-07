@@ -1,6 +1,7 @@
 package io.moviles.IPN_Tycoon.engine
 
 import io.moviles.IPN_Tycoon.GameState
+import io.moviles.IPN_Tycoon.ProgresoAdministrador
 import io.moviles.IPN_Tycoon.PropiedadRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,6 +21,8 @@ class CuadrillasTest {
     fun preparar() {
         PropiedadRepository.resetProgress()
         GameState.reset(GameState.DINERO_INICIAL_TEST)
+        // Conocimiento de sobra: estas pruebas miden cuadrillas y cola, no el candado de retos (#7).
+        ProgresoAdministrador.deserializar("xp=100000")
     }
 
     @After
@@ -232,5 +235,20 @@ class CuadrillasTest {
             assertFalse(obra.esperando)
             anterior = posicion
         }
+    }
+
+    @Test
+    fun `sin conocimiento suficiente no se encarga ni se cobra`() {
+        ProgresoAdministrador.reset()
+        val cafeteria = PropiedadRepository.getPropiedad("cafeteria")!!
+        cafeteria.comprada = true
+        cafeteria.nivel = 1
+        val saldo = GameState.dinero
+
+        val resultado = GestorCuadrillas.encargar(cafeteria)
+
+        assertTrue(resultado is ResultadoEncargo.ConocimientoInsuficiente)
+        assertEquals(saldo, GameState.dinero)
+        assertNull(GestorCuadrillas.trabajo("cafeteria"))
     }
 }

@@ -7,6 +7,33 @@
 > casos en celulares físicos (08/11/2026). Equipo: Jesús Ángel González
 > Arellano (`jesusGoliat`) y Javier Gamez (`Javier-Gamez`).
 
+# INTEGRACIÓN DEL CAMPUS ESTABLE (#7) CON CUADRILLAS Y DÍA/NOCHE (#13) Y DIFICULTAD DEL RIVAL (#10)
+
+**Rama:** `campus-integrado`  
+**Dispositivo:** emulador Medium Phone, Android 15 (API 35), 2400x1080, build debug  
+**Pruebas automatizadas:** 222 pruebas unitarias (0 fallas, 1 omitida) y 9 instrumentadas (`MigracionRivalTest` 5, `DatabaseTest` 4)
+
+El arte de los edificios cambió en el #7, así que los planos por bloques del #13 ya no
+coinciden: mientras se rehacen, un edificio en obra se dibuja como plano azul translúcido
+con la etiqueta "En obra mm:ss" (la prueba de cobertura de planos queda omitida).
+Los edificios fantasma sin comprar no se dibujan: las fachadas de nivel 1 ocupan unos
+140 MB de memoria de video y vuelven cuando se reduzcan los assets.
+
+| ID | Caso de Prueba | Resultado Observado | Estado |
+| :--- | :--- | :--- | :--- |
+| **CP-INT-01** | Nueva partida con dificultad del rival (#10) | La ventana de dificultad abre y la partida inicia en Difícil. | ✅ APROBADO |
+| **CP-INT-02** | Comprar un edificio con cuadrilla | La ficha muestra tiempo de obra y cuadrillas libres; al comprar se descuenta el costo y OBRAS pasa a 1/1. | ✅ APROBADO |
+| **CP-INT-03** | Edificio en obra | Se ve el plano translúcido con "En obra 1:30" y la ventana OBRAS lista la obra. | ✅ APROBADO |
+| **CP-INT-04** | Fin de la obra | El edificio aparece completo, llegan 292 alumnos y sube la reputación. | ✅ APROBADO |
+| **CP-INT-05** | Mejorar sin conocimiento | Aparece "Necesitas conocimiento N3 (tienes N1)" y el botón queda deshabilitado; no se cobra. | ✅ APROBADO |
+| **CP-INT-06** | Noche y luces | El mapa se oscurece, el reloj indica "ingresos -50%" y aparece "Encender luces". | ✅ APROBADO |
+| **CP-INT-07** | Resumen del día | Aparece al amanecer; si no se cierra, el siguiente lo reemplaza. | ✅ APROBADO |
+| **CP-INT-08** | Interior del edificio | Abre el interior, la barra de acciones queda abajo y VOLVER restaura la cámara. | ✅ APROBADO |
+| **CP-INT-09** | Rival en el mapa | Sus edificios se ven teñidos y la ventana de derrota permite seguir jugando. | ✅ APROBADO |
+| **CP-INT-10** | Migración de partidas 4→8 | `MigracionRivalTest` conserva dinero, edificios, obras y agrega el progreso vacío. | ✅ APROBADO |
+
+---
+
 # PARTE 0: MATRIZ DE QA - EDIFICIOS FANTASMA, CONSTRUCCIÓN ANIMADA, CUADRILLAS Y VISTA COMPLETA DEL MAPA
 
 **Rama:** `feature/brandon-construccion-campus`  
@@ -144,3 +171,156 @@ vive en el fork:
 | [#11](https://github.com/jesusGoliat/EDU_Tycoon/issues/11) | Signo «¡» del diálogo de victoria | Cerrada |
 | [#18](https://github.com/jesusGoliat/EDU_Tycoon/issues/18) | Estadísticas con cuota y rival | Cerrada |
 | [#19](https://github.com/jesusGoliat/EDU_Tycoon/issues/19) | `DatabaseTest` y migración 4→5 | Cerrada |
+
+---
+
+# Matriz de pruebas — Edutycoon-IA 2 (dificultad del rival y panel de inteligencia)
+
+> Issue [#20](https://github.com/jesusGoliat/EDU_Tycoon/issues/20) del fork.
+> Plan escrito **antes** de ejecutar: las columnas «Resultado real» y «Estado»
+> se llenan después de correr cada caso en celulares físicos (sin emulador).
+> SHA base: `64559f6` (`main` del repositorio original, 22/11/2026).
+
+## Entorno
+
+| Campo | Valor |
+|---|---|
+| Dispositivo 1 | Xiaomi 25062PC34G, Android 16 (API 36), físico por USB — probó Jesús, APK `b9263c0`, 03/12/2026 |
+| Dispositivo 2 | Samsung SM-G998U, Android 14 (API 34), físico por USB — operado con `adb` automatizado a petición de Javier, APK `b9263c0`, 04/12/2026 |
+| App base | `64559f6`, 1.3.1 (`versionCode 5`), APK debug |
+| App de la rama | `feature/20-rival-difficulty`, APK debug (SHA probado al ejecutar) |
+| Compilación | JDK 21, `./gradlew android:assembleDebug` |
+
+## Criterios de aceptación
+
+1. **AC1 — Selector.** **Dado** el menú principal, **cuando** el jugador inicia una
+   partida nueva (botón «Nueva partida» o un slot vacío), **entonces** elige entre
+   «Sin rival», «Fácil», «Normal» y «Difícil», con «Sin rival» preseleccionado, y
+   el perfil elegido cambia el comportamiento del rival.
+2. **AC2 — Panel.** **Dado** una partida en curso, **cuando** el jugador abre
+   Menú → «Inteligencia del rival», **entonces** ve el estado del rival, el motivo
+   de ese estado, la dificultad, el dinero, sus edificios, la cuota y sus últimas
+   5 acciones, coherentes con los avisos del juego.
+3. **AC3 — Compatibilidad.** **Dado** una partida guardada con la versión base,
+   **cuando** se carga con la nueva versión, **entonces** el rival conserva dinero
+   y edificios y juega con el perfil «Normal».
+
+## Riesgos
+
+| # | Riesgo | Impacto | Caso que lo cubre |
+|---|---|---|---|
+| R1 | Las partidas guardadas con el formato anterior de `rivalJson` reinician al rival | Pérdida de progreso del jugador al actualizar | CP-R14, `RivalSerializacionV2Test`, `MigracionRivalTest` |
+| R2 | La dificultad no se restaura al salir y volver a cargar la partida | El rival cambia de comportamiento sin aviso | CP-R12 |
+| R3 | La ventana del rival queda tapada o bloqueada por el menú de pausa (modal) | El panel no se puede usar | CP-R9, CP-R11 |
+| R4 | Los cambios rompen el balance del perfil Normal o el fin de partida | Regresión de Edutycoon-IA | CP-R11, `RivalPerfilTest`, `SimuladorBalanceTest` |
+
+## Pruebas manuales
+
+| ID | Categoría | Caso | Pasos | Resultado esperado | Resultado real | Estado | Ejecuta | Evidencia |
+|---|---|---|---|---|---|---|---|---|
+| CP-R9 | Ruta feliz | Difícil y panel | 1. Menú principal → «Nueva partida». 2. Comprobar que «Sin rival» está marcado. 3. Elegir «Difícil» → «Comenzar». 4. Terminar el diálogo y comprar ESCOM. 5. Jugar 5 ciclos. 6. Menú → «Inteligencia del rival». | El panel dice «Difícil», muestra estado y motivo, y las acciones listadas coinciden con los avisos del rival | «Sin rival» viene marcado. En Difícil el rival compró la Cafetería al terminar el ciclo 2 (gracia de 1 ciclo), la mejoró en el 3 y compró el Edificio 1 en el 4. El panel dice «Difícil», «Expandir → Ahorrar» con el motivo «su dinero ($32K) está por debajo de su reserva mínima ($80K)» y lista las 5 acciones con su ciclo, iguales al log. La ventana se abre por encima del menú | ✅ Pasa | Jesús | `qa-cp-r9-r11-logcat.txt`, capturas 01, 02, 06 |
+| CP-R10 | Alterna / límite | Sin rival y activación posterior | 1. Nueva partida con «Sin rival». 2. Abrir el panel. 3. Activar el rival desde el menú. 4. Reabrir el panel antes del ciclo 4. 5. Jugar hasta el ciclo 5 y reabrirlo. | Paso 2: «Rival desactivado». Paso 4: perfil Normal y motivo «periodo de gracia». Paso 5: acciones listadas | Paso 2: «Rival desactivado» con la indicación para activarlo y «Dificultad guardada: Normal»; la barra superior no muestra cuota. Paso 4 (ciclo 2): «Normal» y «Periodo de gracia: empezará a actuar al terminar el ciclo 4». Paso 5: «Ciclo 4: Compró Cafetería por $150K», igual al log | ✅ Pasa | Jesús | `qa-cp-r9-r11-logcat.txt`, capturas 07–10 |
+| CP-R11 | Regresión | Normal se comporta como antes | 1. Nueva partida en «Normal». 2. Jugar hasta el ciclo 13 sin comprar. 3. Con el panel abierto desde el menú, observar el contador de ciclo. | Los avisos del rival y el fin de partida funcionan igual que en la base (derrota al ciclo 12); el ciclo no avanza mientras el menú y el panel están abiertos | Sin comprar nada: el rival compra Cafetería (c4) y Mac and Cheese (c5), mejora (c6) y ahorra (c7); dos partidas seguidas repitieron la misma secuencia. «Derrota: Tú 0% \| Rival 100%» al terminar el ciclo 12, como en la base. Con el menú abierto el contador se quedó en «Ciclo #8 (26s)» durante 21 s. El panel es no modal como «Estadísticas»: sin el menú detrás el juego sigue corriendo | ✅ Pasa | Jesús | `qa-cp-r9-r11-logcat.txt`, capturas 11–15 |
+| CP-R12 | Navegación y estado | Guardar, salir y recargar | 1. Nueva partida en «Fácil». 2. Guardar en un slot. 3. Menú principal. 4. Cargar el slot. 5. Abrir el panel. 6. Enviar la app a segundo plano 1 min y volver. | El panel sigue diciendo «Fácil»; tras el segundo plano el estado se conserva | Partida «Fácil» guardada en el slot 2 tras la compra de la Cafetería por el rival (ciclo 7). Al recargar, el panel dice «Fácil», con $150K y «Cafetería Nv 1», en el ciclo #8. Tras HOME y volver más de 60 s después, el panel conserva «Fácil», dinero, edificio y ciclo, con el mismo proceso. El paso de segundo plano se repitió con captura antes y después (65 s en HOME, mismo proceso) | ✅ Pasa | Javier (`adb` automatizado) | `cp-r12-logcat.txt`, `cp-r12-segundo-plano-logcat.txt`, `pruebas-javier.md`, capturas 08–11 y 14–15 |
+| CP-R13 | Accesibilidad | Áreas táctiles, contraste y texto ampliado | 1. Con la app cerrada, poner el texto del sistema al máximo. 2. Abrir la app y el selector de dificultad. 3. Medir en captura la altura de cada opción. 4. Abrir el panel y revisar el contraste del texto. | Opciones de al menos 48 dp, texto legible sobre el fondo. El texto del sistema no cambia el juego (limitación preexistente de libGDX, ver CP-R5) | Con `font_scale` 2.0 el texto del juego no cambia. Botones «Cancelar» y «Comenzar»: 41.6 dp (< 48 dp); fila «Sin rival»: unos 41.6 dp; filas de dos líneas: unos 52 dp. Contraste del gris: 8.33:1 en el selector y 4.86:1 en el panel. Fuente restaurada a 1.0, sin cierres | ❌ No pasa | Javier (`adb` automatizado) | `cp-r13-font-scale.txt`, `pruebas-javier.md`, capturas 12–13 |
+| CP-R14 | Compatibilidad | Actualizar desde la versión base | 1. Instalar el APK base `64559f6`. 2. Nueva partida, activar el rival, jugar hasta que compre un edificio y guardar. 3. Instalar el APK de la rama encima, sin desinstalar. 4. Cargar la partida y abrir el panel. | El rival conserva dinero y edificios; el panel dice «Normal»; sin cierres | Actualizado con `adb install -r` sobre la base. Antes: rival con la Cafetería y $350K (Estadísticas y log). Después, al cargar el slot 1: el panel dice «Normal», conserva $350K y «Cafetería Nv 1», muestra «Sin acciones desde que se abrió la partida» y no hubo cierres | ✅ Pasa | Javier (`adb` automatizado) | `cp-r14-logcat.txt`, `pruebas-javier.md`, capturas 01–07 |
+
+TalkBack no aplica: libGDX dibuja la interfaz en un único lienzo OpenGL y no
+expone sus controles al árbol de accesibilidad de Android (limitación previa a
+esta característica). Por eso CP-R13 se basa en área táctil, contraste y texto.
+
+---
+
+# Matriz de pruebas — Entrega 1: regla de saldo no negativo
+
+Esta matriz cubre el flujo principal, estados límite, ciclo de vida y accesibilidad de la Entrega 1, además de la regla de saldo no negativo para eventos de gasto.
+
+## Entorno
+
+- **Dispositivo / SO**: dispositivo Android físico (Xiaomi / Samsung / Pixel) y Android Virtual Device (AVD).
+- **SDK / nivel de API**: Android 16 (API 36) / target API 36 (`minSdk 21`).
+- **Versión de la aplicación**: `1.3.1` (`versionCode 5`).
+- **Frameworks**: Kotlin 2.2.10, libGDX 1.14.0, libKTX 1.13.1-rc1.
+
+## Matriz inicial (Sección 2.6)
+
+| ID | Caso de prueba | Categoría | Condiciones iniciales / pasos | Resultado esperado | Resultado real | Estado |
+|:---|:---|:---|:---|:---|:---|:---:|
+| **TC-01** | Flujo feliz: ingreso pasivo y mejora de edificio | Juego principal | 1. Iniciar la app.<br>2. Completar el diálogo inicial.<br>3. Esperar un ciclo de 30 s.<br>4. Tocar el edificio ESCOM y seleccionar Mejorar. | Se acredita el ingreso pasivo; aumenta el saldo; sube el nivel del edificio y el porcentaje de reputación. | Se acreditó el ingreso y el HUD reflejó correctamente el nuevo nivel y la capacidad de alumnos. | **PASS** |
+| **TC-02** | Saldo insuficiente para comprar un edificio | Límite / error | 1. Tener un saldo menor al costo del edificio.<br>2. Abrir `BuildingInfoWindow` de una propiedad sin comprar o mejorable.<br>3. Intentar pulsar el botón de compra. | El botón se deshabilita o muestra «¡Saldo insuficiente!», evitando que el dinero sea negativo. | Se impidió la acción; el botón mostró el aviso rojo y el saldo permaneció intacto. | **PASS** |
+| **TC-03** | Recreación de pantalla / pausa y reanudación | Ciclo de vida | 1. Abrir la pantalla de juego.<br>2. Minimizar la app o abrir la vista de aplicaciones recientes.<br>3. Reanudar la app. | El contexto y las texturas se reanudan sin fallos, corrupción de memoria ni problemas en el ciclo de renderizado. | El juego se reanudó en orientación horizontal sin ANR ni cierre inesperado. | **PASS** |
+| **TC-04** | Modo sin conexión / red no disponible | Conectividad | 1. Activar modo avión.<br>2. Iniciar el juego.<br>3. Jugar ciclos y mejorar edificios. | El juego funciona localmente con persistencia Room y sin depender de servidores externos. | Funcionamiento autónomo completo; no se requiere conexión a internet. | **PASS** |
+| **TC-05** | Accesibilidad y escala de UI (texto y contraste) | Accesibilidad | 1. Ajustar la escala del sistema al máximo (130%+).<br>2. Revisar etiquetas del HUD y textos de eventos. | El texto se mantiene legible sobre fondos oscuros y no se superpone con los botones. | Textos legibles y de alto contraste; las áreas táctiles siguieron respondiendo. | **PASS** |
+
+## QA: regla de saldo no negativo (Sección 3.6 / Feature #1)
+
+| ID | Escenario | Pasos | Resultado esperado | Resultado real | Estado |
+|---|---|---|---|---|:---:|
+| **TC-06** | Evento de gasto con fondos suficientes | 1. Saldo = $500,000.<br>2. Ocurre un evento (p. ej., fuga de agua de -$25,000). | Se descuenta el gasto completo ($475,000 restantes); el HUD sigue en dorado. | Se descontaron $25,000; el saldo se actualizó y el aviso mostró la deducción normal. | **PASS** |
+| **TC-07** | Gasto superior al saldo (límite en cero) | 1. Saldo = $30,000.<br>2. Evento de costo $50,000.<br>3. Se ejecuta `descontarHastaCero(50000)`. | El saldo queda estrictamente en **$0** (`maxOf(0L, ...)`); nunca es negativo. | El saldo quedó en $0. | **PASS** |
+| **TC-08** | Aviso visual de fondos agotados | 1. Activar un gasto que reduzca el saldo a $0. | El texto y el símbolo `$` del HUD se ponen en **rojo**; el aviso del evento añade «(fondos en cero)» (la fuente del juego no trae «¡»). | El HUD cambió a rojo y el aviso advirtió que los fondos se agotaron. | **PASS** |
+| **TC-09** | Pruebas unitarias automatizadas (`GameStateTest`) | Ejecutar `./gradlew test`. | Pasan las pruebas unitarias que validan los límites de `descontarHastaCero()`. | 5 pruebas ejecutadas, 0 fallos; `BUILD SUCCESSFUL`. | **PASS** |
+
+# Matriz de pruebas — Decoraciones politécnicas (#11)
+
+## Entorno
+
+- **Dispositivo**: AVD Medium Phone API 35, 2400×1080, compilación de depuración.
+- **Pruebas automáticas**: `./gradlew :core:test` (239 pruebas, incluye `DecoracionPopularidadTest`, `HuelgaDecoracionesTest` y `MapaDecoracionesTest`) y `./gradlew :android:connectedDebugAndroidTest` (migraciones 4→9 de Room).
+
+## Pruebas manuales
+
+| ID | Escenario | Pasos | Resultado esperado | Resultado real | Estado |
+|---|---|---|---|---|:---:|
+| **DEC-01** | Botón DECORAR y bienestar | Partida nueva. | Abajo a la derecha aparecen el bienestar (80 %, +0 % pop.) y DECORAR, sin encimarse con OBRAS. | Como se esperaba. | **PASS** |
+| **DEC-02** | Ver zona en mapa | Catálogo → «Ver zona en mapa» de cada decoración. | La cámara va a la zona, la resalta y abre la ficha si no está comprada. | Las 8 zonas se enfocan bien. | **PASS** |
+| **DEC-03** | Compra e instalación | Comprar desde la ficha y desde el catálogo. | Se descuenta el costo, la losa aparece sobre pasto sin tapar banquetas ni edificios, y se ocultan los árboles o mesas que quedaban debajo. | 7 de 8 instaladas en el emulador (la estatua, sin saldo); la estatua se revisó en la vista previa del mapa. | **PASS** |
+| **DEC-04** | Saldo insuficiente | Abrir una decoración más cara que el saldo. | «Faltan $X» en el catálogo y «SALDO INSUFICIENTE» deshabilitado en la ficha. | Como se esperaba. | **PASS** |
+| **DEC-05** | Bienestar no baja al decorar | Instalar la primera decoración con 0–1 edificios. | El bienestar sube (80 % → 87 %). | Como se esperaba. | **PASS** |
+| **DEC-06** | Déficit de decoraciones | Comprar 2 edificios sin decoraciones. | Bienestar 48 % en naranja (Inconforme). | Como se esperaba. | **PASS** |
+| **DEC-07** | Aviso del Ing. Cárdenas | Partida nueva, comprar un edificio y esperar un ciclo. | Aparece el diálogo, enfoca el establo, pausa el juego y no se repite al recargar la partida. | Como se esperaba; espera a que se cierre el resumen del día. | **PASS** |
+| **DEC-08** | Persistencia | Instalar 3, salir al menú, cerrar el emulador y cargar el slot. | Siguen instaladas, con el mismo saldo y bono. | Como se esperaba. | **PASS** |
+| **DEC-09** | Reinicio por salud en cero | Dejar que la salud llegue a 0 y reiniciar. | La partida nueva empieza sin decoraciones y reaparece lo que estaban ocultando. | Como se esperaba. | **PASS** |
+| **DEC-10** | Bloqueos | Tocar DECORAR con una decisión abierta o dentro de un interior. | No se abre el catálogo. | Como se esperaba. | **PASS** |
+| **DEC-11** | Menú de pausa y estadísticas | MENÚ → «Decoraciones politécnicas» y «Estadísticas». | Abre el catálogo; Estadísticas muestra «Decoraciones 2/8 (+24 % pop.)» y el bienestar. | Como se esperaba. | **PASS** |
+| **DEC-12** | Paros y asamblea | Varios ciclos con déficit de decoraciones. | Eventos de paro y la decisión de asamblea más frecuentes. | Cubierto por `HuelgaDecoracionesTest`; en el emulador no salió un paro en los ciclos observados. | **PARCIAL** |
+
+# Matriz de pruebas — Monedas voladoras, contador progresivo y ventanas del HUD (#14)
+
+## Entorno
+
+- **Dispositivo**: AVD Medium Phone API 35, 2400×1080, compilación de depuración, partida cargada (2 edificios, ciclo 22).
+- **Pruebas automáticas**: `./gradlew :core:test` (251 pruebas, 0 fallos; incluye `CoinHistoryManagerTest`, `HudMetricsHelperTest` y `CoinHistoryGastosTest`). El #14 no cambia el esquema de Room.
+- **Integración con main**: las ventanas y las monedas se conectan al HUD de tarjetas de main (`HUDTematico`). La barra `TopHudBar` del PR no se usa y se quitó junto con sus dos íconos.
+
+## Pruebas manuales
+
+| ID | Escenario | Pasos | Resultado esperado | Resultado real | Estado |
+|---|---|---|---|---|:---:|
+| **MON-01** | Cobro con monedas voladoras | Tocar la burbuja de un edificio listo. | Onda dorada, leyenda «+$X» y monedas que vuelan al icono de la tarjeta DINERO, que rebota; el saldo sube poco a poco hasta el total exacto. | Consultorio: +$25.0K, el saldo pasó de 46.90M a 46.93M al llegar las monedas. | **PASS** |
+| **MON-02** | Ventana de Dinero | Tocar la tarjeta DINERO y bajar hasta el final. | Saldo exacto, ingresos y gastos de la sesión, cómo conseguir monedas e historial reciente. | Como se esperaba; sin glifos faltantes. | **PASS** |
+| **MON-03** | Historial de monedas | Responder decisiones, encender luces, comprar una decoración, sufrir un evento. | Cada movimiento aparece con su ciclo, concepto y monto; el número de ciclo coincide con el del HUD. | Se anotaron «Evento: Fuga de agua», «Decisión: Donación con condiciones», «Luces nocturnas» y la decoración. | **PASS** |
+| **MON-04** | Ventana de Alumnos | Tocar la tarjeta ALUMNOS. | El total coincide con la tarjeta (rival y bono de decoraciones incluidos) y hay desglose por plantel con su tiempo de producción. | 600 alumnos en la tarjeta y en la ventana; Consultorio 250 y Biblioteca 350. | **PASS** |
+| **MON-05** | Ventana de Reputación | Tocar la etiqueta «Reputación». | Reputación actual con su rango y color, desglose por edificios y decisiones, escala de colores. | 8 % (Baja) = 3 % por edificios + 5 % por decisiones; la etiqueta del HUD usa los mismos colores. | **PASS** |
+| **MON-06** | Bloqueos | Tocar DINERO con una decisión abierta; abrir el MENÚ con una ventana del HUD abierta. | Con la decisión no se abre nada; el menú cierra la ventana del HUD. | Como se esperaba. Tocar el mapa también la cierra. | **PASS** |
+| **MON-07** | Cargar partida | Cargar el slot 2 y abrir la ventana de Dinero. | El historial empieza con «Saldo al cargar la partida» y el ciclo actual. | «[Ciclo 31] Saldo al cargar la partida: +$46.93M». | **PASS** |
+| **MON-08** | Gastos de cuadrillas, comida y retos | Encargar y cancelar una obra, comer, superar un reto. | Se anotan la compra, el reembolso (resta de los gastos, no cuenta como ingreso), la comida y la recompensa. | Cubierto por `CoinHistoryGastosTest`; en el emulador no se encargó obra en esta sesión. | **PARCIAL** |
+
+# Matriz de pruebas — Atardecer Guinda (#16)
+
+## Entorno
+
+- AVD Small Phone API 35, 1280×720, emulador 5556. Para probar la introducción se desactivó temporalmente su omisión en una APK de depuración. Se restauró el launcher y se usó la APK debug normal para recargar y probar el campus.
+- `./gradlew :core:test :android:compileDebugKotlin :android:assembleDebug` compiló correctamente. Pasaron 255 pruebas, incluidas las cinco de `ThemeManagerTest`, y se omitió una prueba preexistente.
+- El tema se vuelve a calcular a partir del nombre guardado en Room 9. El HUD, la burbuja y las fichas en vuelo reutilizan los iconos del campus con tintes de la paleta.
+
+## Pruebas manuales
+
+| ID | Escenario | Pasos | Resultado esperado | Resultado real | Estado |
+|---|---|---|---|---|:---:|
+| **TEM-01** | Activación por nombre | Crear una partida en un slot vacío e introducir un alias con mayúsculas y espacios repetidos. | Cambian el diálogo y el fondo de la introducción. | El primer alias activó el tema con dos espacios entre palabras. El segundo también lo activó. | **PASS** |
+| **TEM-02** | Corregir el nombre | Tras confirmar un alias, pulsar Atrás y escribir un nombre ordinario. | El diálogo vuelve a la paleta IPN y usa el nombre corregido. | El saludo mostró el nuevo nombre y el diálogo volvió al fondo blanco. | **PASS** |
+| **TEM-03** | HUD y ventanas | Terminar el tutorial con el tema activo. Abrir FICHAS, luego MENÚ. | Se aplican los colores del tema y la tarjeta sigue abriendo el historial de saldo. | Se vio el HUD guinda, la ventana Fichas Guinda y el menú de pausa. | **PASS** |
+| **TEM-04** | Guardar y recargar | Guardar el slot, reiniciar el proceso con la APK debug normal y cargar el slot. | El tema se aplica antes de mostrar el campus cargado. | El slot conservó el jugador y el saldo de $50,000,000 y abrió con el HUD temático. | **PASS** |
+| **TEM-05** | Compra y recolección | Comprar Biblioteca Central con una cuadrilla, terminar la obra y cobrar su burbuja. | Las fichas vuelan al HUD y se acredita el monto exacto. | Se vieron las fichas voladoras. Biblioteca abonó $35,000, y la ventana mostró un saldo final de $47,800,000. | **PASS** |
+| **TEM-06** | Partida posterior | Volver al menú desde la partida temática e iniciar otra partida. | El HUD recupera la paleta IPN y la tarjeta DINERO. | El campus nuevo mostró las tarjetas azules y el título DINERO. | **PASS** |
